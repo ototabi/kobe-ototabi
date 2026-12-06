@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="viewport" content="width=600, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TrainAnnounce">
+<title>乗務列車選択</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+  }
+
+  body {
+    background-color: #111111;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    padding: 10px;
+  }
+
+  .select-screen {
+    width: 600px;
+    height: 800px;
+    background-color: #1e1e1e;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+    box-shadow: 0 15px 45px rgba(0, 0, 0, 0.85);
+  }
+
+  .select-header {
+    height: 52px;
+    background-color: #141414;
+    border-bottom: 1px solid #333333;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    font-size: 18px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    flex-shrink: 0;
+  }
+
+  /* 右上のデータ書き出し・読み込みボタン（iPad間転送用） */
+  .sync-controls {
+    position: absolute;
+    right: 10px;
+    display: flex;
+    gap: 6px;
+  }
+
+  .btn-sync {
+    background-color: #2b2e36;
+    color: #cbd5e1;
+    border: 1px solid #4b5563;
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .btn-sync:active {
+    filter: brightness(0.9);
+  }
+
+  .train-card-list {
+    flex: 1;
+    padding: 16px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+    background-color: #24262b;
+  }
+
+  .train-card {
+    height: 76px;
+    background-color: #32353d;
+    border: 1px solid #4a4e59;
+    border-radius: 6px;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    cursor: pointer;
+    text-decoration: none;
+    transition: background-color 0.12s;
+    flex-shrink: 0;
+  }
+
+  .train-card:hover {
+    background-color: #3d414b;
+    border-color: #6b7280;
+  }
+
+  .train-card:active {
+    transform: translateY(1px);
+  }
+
+  /* JR西日本 路線記号バッジ（A〜S＋その他グレー） */
+  .line-symbol {
+    width: 44px;
+    height: 44px;
+    border-radius: 6px;
+    color: #ffffff;
+    font-size: 24px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border: 1.5px solid rgba(255, 255, 255, 0.85);
+  }
+
+  .c-A { background-color: #0072bc; }
+  .c-B { background-color: #00a0e9; }
+  .c-C { background-color: #59b652; }
+  .c-D { background-color: #a65e2e; }
+  .c-E { background-color: #8b5cf6; }
+  .c-F { background-color: #009999; }
+  .c-O { background-color: #e60012; }
+  .c-Q { background-color: #00a650; }
+  .c-R { background-color: #f39800; }
+  .c-S { background-color: #e4007f; }
+  .c-OTHER { background-color: #6b7280; font-size: 16px; }
+
+  .train-card-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .train-card-main {
+    color: #ffffff;
+    font-size: 20px;
+    font-weight: bold;
+    letter-spacing: 0.5px;
+  }
+
+  .train-card-note {
+    color: #cbd5e1;
+    font-size: 13px;
+    font-weight: 500;
+  }
+</style>
+</head>
+<body>
+
+<div class="select-screen">
+  <div class="select-header">
+    <span>乗務列車選択</span>
+    <div class="sync-controls">
+      <button type="button" class="btn-sync" onclick="exportAllData()">書出</button>
+      <button type="button" class="btn-sync" onclick="document.getElementById('importFile').click()">読込</button>
+      <input type="file" id="importFile" accept=".json" style="display:none" onchange="importAllData(this)">
+    </div>
+  </div>
+
+  <div class="train-card-list" id="trainCardList">
+    <!-- データベースから自動読み込みされます -->
+  </div>
+</div>
+
+<script src="select.js"></script>
+</body>
+</html>

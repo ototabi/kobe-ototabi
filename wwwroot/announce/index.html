@@ -1,0 +1,1094 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="viewport" content="width=600, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>車内放送装置 UI完全再現</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TrainAnnounce">
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+  }
+
+  body {
+    background-color: #111111;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    padding: 10px;
+  }
+  /* 画面全体枠（iPad本来の3:4縦長比率を厳密に固定） */
+  .screen {
+    width: 600px;
+    height: 800px;
+    background-color: #1e1e1e;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 15px 45px rgba(0, 0, 0, 0.85);
+  }
+
+  /* 1. トップヘッダー */
+  .top-header {
+    height: 48px;
+    background-color: #1e1e1e;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    padding: 0 10px;
+    flex-shrink: 0;
+  }
+
+  .btn-top-left {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    height: 34px;
+    padding: 0 12px;
+    background: #414246;       /* 落ち着いた灰色背景 */
+    border: 1.5px solid #414246; /* 明るい灰色の枠線 */
+    border-radius: 6px;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .btn-top-left:active {
+    filter: brightness(0.9);
+  }
+
+
+  .train-title {
+    font-size: 17px;
+    font-weight: 500;
+    letter-spacing: 0.5px;
+    color: #ffffff;
+  }
+
+  /* 2. コントロールバー */
+  .control-bar {
+    height: 50px;
+    background-color: #2b2b2b;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 12px 5px 12px;
+    border-bottom: 1px solid #181818;
+    flex-shrink: 0;
+    margin-left: 0px;
+    margin-top: 0px; 
+  }
+
+  .ctrl-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .ctrl-col-label {
+    font-size: 11px;
+    color: #ffffff;
+    font-weight: 500;
+  }
+
+  .btn-method {
+    width: 112px;
+    height: 22px;
+    background-color: #5c11c4;
+    border: 1px solid #d4b8ff;
+    border-radius: 2px;
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-top: 2px;
+  }
+
+  .lang-group {
+    display: flex;
+    gap: 5px;
+  }
+
+  .btn-lang {
+    width: 55px;
+    height: 22px;
+    border-radius: 2px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: #ffffff;
+    border: 1px solid #ffffff;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-top: 2px;
+  }
+
+  .btn-lang.active {
+    background-color: #e01b1b;
+  }
+
+  .btn-lang.inactive {
+    background-color: #757575;
+    border-color: #cccccc;
+  }
+
+  /* 3. メイン路線・放送リスト（800pxの縦長画面にピタリと収まる配分） */
+  .route-list {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+    background-color: #5459bd;
+  }
+
+  .route-line {
+    position: absolute;
+    left: 16px;
+    top: 0;
+    bottom: 0;
+    width: 6px;
+    background-color: #1629d4;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  .station-row {
+    height: 35px;
+    background-color: #5459bd;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    padding-left: 36px;
+    font-size: 14px;
+    font-weight: 500;
+    position: relative;
+    flex-shrink: 0;
+  }
+  .station-dot {
+    position: absolute;
+    left: 10px;
+    width: 18px;
+    height: 18px;
+    background-color: #f21d1d;
+    border: 3.5px solid #1629d4;
+    border-radius: 50%;
+    z-index: 20;
+  }
+  /* 通過駅行（1枚目の東姫路・御着などの水色グレー行） */
+  .pass-station-row {
+    height: 30px;
+    background-color: #b4c8e0;
+    border-bottom: 1px solid #8ea7c7;
+    color: #54667a;
+    display: flex;
+    align-items: center;
+    padding-left: 36px;
+    font-size: 13px;
+    font-weight: 500;
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  /* 放送項目行（ご自身で調整された height: 62px を維持しつつ右余白をボタン用に最適化） */
+  .broadcast-row {
+    height: 62px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: 8px 16px 0 34px;
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  .row-red-bright {
+    background-color: #f20d0d;
+    color: #ffffff;
+  }
+
+  .row-pink-muted {
+    background-color: #f27979;
+    color: #ffffff;
+  }
+
+  .row-orange-bright {
+    background-color: #f2751d;
+    color: #ffffff;
+  }
+
+  .broadcast-row.peek {
+    height: 26px;
+    align-items: flex-start;
+    padding-top: 3px;
+    overflow: hidden;
+  }
+
+  .broadcast-title {
+    font-size: 17px;
+    font-weight: 500;
+    letter-spacing: 0.4px;
+  }
+
+  /* 右側のコントロール全体（扉ボタン群 ＋ 手動文字） */
+  .row-right-area {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    align-self: center;
+    margin-top: -8px;
+  }
+
+  .broadcast-row.peek .row-right-area {
+    margin-top: 4px;
+  }
+
+  /* 白枠一体型「左扉開・右扉開・無し」ボタングループ */
+  .door-toggle-group {
+    display: flex;
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .btn-door-opt {
+    width: 60px;
+    height: 35px;
+    background-color: transparent;
+    border: none;
+    border-right: 1px solid rgba(255, 255, 255, 0.85);
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-top: 2px; 
+  }
+
+  .btn-door-opt:last-child {
+    border-right: none;
+  }
+
+  .btn-door-opt.selected {
+    background-color: #ffffff;
+    color: #333333;
+    font-weight: bold;
+  }
+    .row-red-bright .btn-door-opt.selected { color: #f20d0d; }
+  .row-pink-muted .btn-door-opt.selected { color: #f27979; }
+  .row-orange-bright .btn-door-opt.selected { color: #f2751d; }
+
+  /* 一番右の「手動」テキスト */
+  .row-manual-text {
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0.5px;
+    line-height: 1;
+  }
+
+  /* 4. 下部フッター操作パネル（新快速画像再現） */
+  .bottom-panel {
+    height: 116px;
+    background-color: #2b2b2b;
+    border-top: 1px solid #444444;
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+
+  .bottom-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 46px;
+  }
+
+  .transfer-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .transfer-label {
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .transfer-toggle {
+    display: flex;
+    border: 1.5px solid #ffffff;
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .btn-transfer {
+    width: 96px;
+    height: 38px;
+    border: none;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .btn-transfer.off {
+    background-color: #363636;
+    color: #ffffff;
+  }
+
+  .btn-transfer.on {
+    background-color: #ffffff;
+    color: #111111;
+  }
+
+  /* スポット放送ボタン（新快速画像のビビッドピンク） */
+  .btn-spot {
+    width: 175px;
+    height: 44px;
+    background-color: #ff269e;
+    border: none;
+    border-radius: 3px;
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  /* 乗務終了ボタン */
+  .btn-end {
+    width: 165px;
+    height: 40px;
+    background-color: #6e6e6e;
+    border: none;
+    border-radius: 3px;
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  /* 中央 音量表示 */
+  .volume-display {
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 500;
+  }
+
+  /* 音量・輝度ボタン */
+  .btn-settings {
+    width: 175px;
+    height: 40px;
+    background-color: #6e6e6e;
+    border: none;
+    border-radius: 3px;
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  button:active {
+    filter: brightness(0.9);
+  }
+    /* 通過駅専用のスリム行（水色グレー・赤丸なし） */
+  .pass-station-row {
+    height: 30px;
+    background-color: #b4c8e0;
+    border-bottom: 1px solid #8ea7c7;
+    color: #54667a;
+    display: flex;
+    align-items: center;
+    padding-left: 36px;
+    font-size: 13px;
+    font-weight: 500;
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  /* ===== 音声再生中オーバーレイ画面（完全整列版） ===== */
+  .screen {
+    position: relative;
+  }
+
+  .broadcast-row.tapped-cyan {
+    background-color: #00a8e8 !important;
+    transition: background-color 0.08s;
+  }
+  .play-overlay {
+    position: absolute;
+    inset: 0;
+    background-color: #f3f4f6;
+    display: flex;
+    flex-direction: column;
+    z-index: 100;
+    transform: translateY(100%);
+    /* 0.85秒かけてゆったり上がり、最後スッと減速して止まる */
+    transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .play-overlay.open {
+    transform: translateY(0%);
+  }
+
+  /* 1. 上部ヘッダー（少し濃いグレー #dcdcdc） */
+  .play-header {
+    width: 100%;
+    height: 44px;
+    background-color: #F3F3F3;
+    border-bottom: none;
+    color: #333333;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    font-weight: bold;
+    flex-shrink: 0;
+  }
+
+  /* 2. 放送言語バー（少し明るいグレー #ededed） */
+  .play-lang-bar {
+    width: 100%;
+    height: 42px;
+    background-color: #ECECEC;
+    border-bottom: none;
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .play-lang-label {
+    font-size: 13px;
+    font-weight: bold;
+    color: #333333;
+    white-space: nowrap;
+    margin-right: auto; /* 「放送言語」を左寄せにする */
+  }
+
+  .play-lang-badges {
+    width: 271px; /* 4枚分の幅を常に確保して位置を固定 */
+    display: flex;
+    justify-content: flex-start; /* 左から並べるので非表示があっても右へ動かない */
+    gap: 5px;
+  }
+
+  .play-lang-badge {
+    width: 64px;
+    height: 28px;
+    border-radius: 3px;
+    font-size: 12.5px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #cccccc;
+    color: #ffffff;
+  }
+
+  .play-lang-badge.moving-active {
+    background-color: #e84c22;
+    color: #ffffff;
+    transition: background-color 0.1s ease, color 0.1s ease;
+  }
+
+  .play-lang-badge.settled-active {
+    background-color: #f28544;
+    color: #bb5b2285;
+    transition: background-color 0.1s ease, color 0.1s ease;
+  }
+
+  /* 3. 放送文面エリア（横幅いっぱいの真っ白 #ffffff） */
+  .script-box {
+    width: 100%;
+    height: 150px;
+    flex-shrink: 0;
+    background-color: #f3f3f3;
+    padding: 12px 24px;
+    border-bottom: 2px solid #d8d8d8;
+    font-size: 16.5px;
+    line-height: 1.65;
+    color: #1d4ed8;
+    font-weight: 500;
+    overflow-y: auto;
+  }
+
+  /* 4. 中央操作エリア（乗り換え案内まで同じ淡い白グレー #f3f4f6） */
+  .play-main-area {
+    width: 100%;
+    flex: 1;
+    background-color: #F3F3F3;
+    padding: 10px 24px 12px 24px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+  }
+
+  /* 時間表示 ＆ 正方形の再生／一時停止ボタン */
+  .transport-box {
+    width: 100%;
+    height: 117px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .time-counter {
+    width: 100%;
+    text-align: center;
+    font-size: 15px;
+    font-weight: bold;
+    color: #333333;
+    letter-spacing: 0.5px;
+  }
+
+  .btn-play-pause {
+    width: 82px;
+    height: 82px;
+    margin: 0 auto;
+    background-color: transparent;
+    border: 1.5px solid #1d4ed8;
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    cursor: pointer;
+    box-shadow: none;
+  }
+
+  .pp-icon {
+    display: inline-block;
+    font-size: 26px;
+    color: #1d4ed8;
+    line-height: 1;
+  }
+
+  .pp-label {
+    font-size: 12px;
+    font-weight: bold;
+    color: #1d4ed8;
+    border: none;
+    padding: 0;
+    margin-top: 6px;
+  }
+
+  /* 5. 扉開スポット放送 ＆ 乗り換え案内（共通の横並び行・右幅396px統一） */
+  .door-inline-section {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+
+  .sub-sec-title {
+    font-size: 13px;
+    font-weight: bold;
+    color: #333333;
+    white-space: nowrap;
+  }
+
+ /* 扉開スポット放送の3連ボタン */
+  .play-door-row {
+    width: 342px;         /* 396px → 342px に少し縮小 */
+    margin-right: 36px;   /* 右側にスペースを追加 */
+    display: flex;
+    border: 1.5px solid #e60012;
+    border-radius: 8px;
+    overflow: hidden;
+    background-color: #ffffff;
+    flex-shrink: 0;
+  }
+  .play-door-btn {
+    flex: 1;
+    height: 42px;
+    background-color: #efefef;
+    border: none;
+    border-right: 1.5px solid #e60012;
+    color: #777777;
+    font-size: 15px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+
+  .play-door-btn:last-child {
+    border-right: none;
+  }
+
+  .play-door-btn.selected {
+    background-color: #e60012;
+    color: #ffffff;
+  }
+
+  /* 6. 追加するスポット放送 */
+  .add-spot-wrapper {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .add-spot-header-row {
+    width: 100%;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+
+  .add-spot-langs {
+    width: 396px;
+    display: flex;
+    gap: 6px;
+  }
+
+  .mini-lang-badge {
+    width: 66px;
+    height: 28px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: transparent;
+    border: 1.5px solid #e60012;
+    color: #777777;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .mini-lang-badge.on {
+    background-color: #e60012;
+    border-color: #e60012;
+    color: #ffffff;
+  }
+
+  .spot-slot-box {
+    width: 100%;             /* 左端までいっぱいに広げる */
+    margin-left: 0;          /* 右寄せを解除 */
+    background-color: #ffffff;
+    border: 1px solid #d4d4d4;
+    border-radius: 4px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .spot-slot-row {
+    height: 34px;
+    background-color: #ffffff;
+    border-bottom: 1px solid #ebebeb;
+  }
+
+  .btn-add-extra-spot {
+    width: 100%;
+    height: 42px;
+    background-color: #ffffff;
+    border: none;
+    border-bottom: 1px solid #ebebeb; /* 下の空欄スロットとの区切り線 */
+    padding: 0 12px;                  /* 左側の余白 */
+    color: #1d4ed8;                   /* 青文字に変更 */
+    font-size: 15px;
+    font-weight: bold;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;      /* 左寄せに変更 */
+    gap: 8px;
+  }
+
+  .plus-green {
+    color: #44df16;
+    font-size: 22px;
+    font-weight: bold;
+  }
+
+  /* 乗り換え案内トグル（上の扉開スポット放送と同じ幅396px・角丸8px） */
+  .play-transfer-toggle {
+    width: 200px;         /* 上のボタンと幅を統一 */
+    margin-right: 220px;   /* 右側にスペースを追加 */
+    display: flex;
+    border: 1.5px solid #e60012;
+    border-radius: 8px;
+    overflow: hidden;
+    background-color: #ffffff;
+    flex-shrink: 0;
+  }
+  .btn-play-tr {
+    flex: 1;
+    height: 42px;
+    border: none;
+    font-size: 15px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+
+  .btn-play-tr.off {
+    background-color: #e60012;
+    color: #ffffff;
+  }
+
+  .btn-play-tr.off {
+    background-color: #e60012;
+    color: #ffffff;
+  }
+
+  .btn-play-tr.on {
+    background-color: #efefef; /* 扉開ボタンと同じ淡いグレー背景 */
+    color: #777777;            /* 未選択時は灰色文字 */
+  }
+
+  /* 7. 下部フッターバー（上の操作エリアと同じ背景色で一つづきに統一） */
+  .play-bottom-bar {
+    width: 100%;
+    height: 82px;
+    background-color: #F3F3F3; /* 上の .play-main-area と同じ色に統一 */
+    border-top: none;          /* 区切り線を削除 */
+    padding: 8px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 60px;
+    flex-shrink: 0;
+  }
+
+  .btn-yellow-stop {
+    width: 170px;
+    height: 50px;
+    background-color: #f2e500;
+    border: none;
+    border-radius: 4px;
+    color: #555555;
+    font-size: 18px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+
+  .btn-yellow-stop:active {
+    filter: brightness(0.94);
+  }
+
+  .play-volume-col {
+    font-size: 16px;
+    font-weight: bold;
+    color: #333333;
+    cursor: pointer;
+  }
+
+  .btn-play-vol {
+    width: 170px;
+    height: 50px;
+    background-color: #777777;
+    border: none;
+    border-radius: 4px;
+    color: #ffffff;
+    font-size: 18px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+
+  .btn-play-vol:active {
+    background-color: #e5e7eb;
+  }
+  /* 放送終了後のカード色（灰色） */
+  .row-done-grey {
+    background-color: #9ca3af;
+  }
+  /* 灰色カード時の放送名（「新大阪発車前」など）を白色にする */
+  .row-done-grey .broadcast-title {
+    color: #ffffff;
+  }
+
+  /* 灰色カード時の扉案内（選択されているボタン）の文字色を背景と同じ灰色にする */
+  .row-done-grey .btn-door-opt.selected {
+    color: #9ca3af;
+  }
+
+  /* 灰色のカード同士が連続したときだけ、間に白い線を引く */
+  .row-done-grey + .row-done-grey {
+    border-top: 1px solid #ffffff;
+  }
+
+  .route-list {
+    padding-bottom: 0;
+  }
+  /* ===== スポット放送専用再生画面の追加スタイル ===== */
+  .btn-spot-close-top {
+    position: absolute;
+    left: 18px;
+    background: none;
+    border: none;
+    color: #1d4ed8;
+    font-size: 15px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+
+  .spot-dual-transport {
+    width: 100%;
+    padding-top: 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .spot-btn-pair {
+    display: flex;
+    justify-content: center;
+    gap: 54px;
+  }
+
+  .spot-mode-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .spot-mode-label {
+    font-size: 14px;
+    font-weight: bold;
+    color: #4b5563;
+  }
+
+</style>
+</head>
+<body>
+
+<div class="screen">
+  <!-- 1. トップヘッダー -->
+  <div class="top-header">
+    <button type="button" class="btn-top-left" onclick="location.href='select.html'">乗務列車選択</button>
+    <div class="train-title">0123普通/嵯峨嵐山</div>
+  </div>
+
+  <!-- 2. コントロールバー -->
+  <div class="control-bar">
+    <div class="ctrl-col" style="margin-left: 90px;">
+      <span class="ctrl-col-label">放送方法</span>
+      <button type="button" class="btn-method" id="btnMethod" style="background: #d91e1e; border-color: #ff9999;" onclick="toggleMethod(this)">自動</button>
+    </div>
+    <div class="ctrl-col">
+      <span class="ctrl-col-label">放送言語</span>
+      <div class="lang-group">
+        <button type="button" class="btn-lang active" onclick="toggleLang(this)">日本語</button>
+        <button type="button" class="btn-lang active" onclick="toggleLang(this)">英語</button>
+        <button type="button" class="btn-lang inactive" onclick="toggleLang(this)">中国語</button>
+        <button type="button" class="btn-lang inactive" onclick="toggleLang(this)">韓国語</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. メイン路線・放送リスト -->
+  <div class="route-list">
+    <div class="route-line"></div>
+
+    <div class="station-row">
+      <span class="station-dot"></span>
+      <span>京都</span>
+    </div>
+
+    <div class="broadcast-row row-red-bright">
+      <span class="broadcast-title">京都発車前</span>
+      <div class="row-right-area">
+        <div class="door-toggle-group">
+          <button type="button" class="btn-door-opt" onclick="event.stopPropagation(); selectDoor(this)">左扉開</button>
+          <button type="button" class="btn-door-opt" onclick="event.stopPropagation(); selectDoor(this)">右扉開</button>
+          <button type="button" class="btn-door-opt selected" onclick="event.stopPropagation(); selectDoor(this)">無し</button>
+        </div>
+        <span class="row-manual-text">手動</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. 下部フッター操作パネル -->
+  <div class="bottom-panel">
+    <div class="bottom-row">
+      <div class="transfer-group">
+        <span class="transfer-label">乗り換え案内</span>
+        <div class="transfer-toggle">
+          <button type="button" class="btn-transfer off" id="trOff" onclick="setTransfer(false)">無し</button>
+          <button type="button" class="btn-transfer on" id="trOn" onclick="setTransfer(true)">有り</button>
+        </div>
+      </div>
+      <button type="button" class="btn-spot" onclick="openSpotModal()">スポット放送</button>
+    </div>
+
+    <div class="bottom-row">
+      <button type="button" class="btn-end" onclick="location.href='select.html'">乗務終了</button>
+      <div class="volume-display">音量 : 5</div>
+      <button type="button" class="btn-settings" onclick="openVolumeModal()">音量・輝度</button>
+    </div>
+  </div>
+
+  <!-- ===== 音声再生中オーバーレイ画面（2枚目参考画像 完全一致版） ===== -->
+  <div class="play-overlay" id="playOverlay">
+    <div class="play-header" id="playHeaderTitle">京都発車前</div>
+
+    <div class="play-lang-bar">
+      <span class="play-lang-label">放送言語</span>
+      <div class="play-lang-badges" id="playLangBadges">
+        <div class="play-lang-badge" data-lang="ja">日本語</div>
+        <div class="play-lang-badge" data-lang="en">英語</div>
+        <div class="play-lang-badge" data-lang="zh">中国語</div>
+        <div class="play-lang-badge" data-lang="ko">韓国語</div>
+      </div>
+    </div>
+
+    <!-- 真っ白な放送文面エリア -->
+    <div class="script-box" id="playScriptBox">
+      日：ご案内いたします。
+    </div>
+
+    <!-- 淡い白グレー（#f3f4f6）の中央エリア（乗り換え案内まで同じ色） -->
+    <div class="play-main-area">
+      <div class="transport-box">
+        <div class="time-counter" id="timeCounter">00:00 / 00:00</div>
+        <button type="button" class="btn-play-pause" id="btnPlayPause" onclick="togglePlayPause()">
+          <span class="pp-icon" id="ppIcon">▶</span>
+          <span class="pp-label" id="ppLabel">再生</span>
+        </button>
+      </div>
+
+      <!-- 扉開スポット放送 -->
+      <div class="door-inline-section">
+        <span class="sub-sec-title">扉開スポット放送</span>
+        <div class="play-door-row" id="playDoorRow">
+          <button type="button" class="play-door-btn" onclick="selectPlayDoor(this)">左扉開</button>
+          <button type="button" class="play-door-btn" onclick="selectPlayDoor(this)">右扉開</button>
+          <button type="button" class="play-door-btn selected" onclick="selectPlayDoor(this)">無し</button>
+        </div>
+      </div>
+
+      <!-- 追加するスポット放送 -->
+      <div class="add-spot-wrapper">
+        <div class="add-spot-header-row">
+          <span class="sub-sec-title">追加するスポット放送</span>
+            <div class="add-spot-langs">
+            <span class="mini-lang-badge" id="miniJa" data-lang="ja" onclick="toggleSpotLang(this)">日本語</span>
+            <span class="mini-lang-badge" id="miniEn" data-lang="en" onclick="toggleSpotLang(this)">英語</span>
+            <span class="mini-lang-badge" id="miniZh" data-lang="zh" onclick="toggleSpotLang(this)">中国語</span>
+            <span class="mini-lang-badge" id="miniKo" data-lang="ko" onclick="toggleSpotLang(this)">韓国語</span>
+          </div>
+        </div>
+
+        <div class="spot-slot-box">
+          <button type="button" class="btn-add-extra-spot" onclick="openSpotModal()">
+            <span class="plus-green">＋</span> スポット放送を追加
+          </button>
+          <div class="spot-slot-row"></div>
+          <div class="spot-slot-row"></div>
+        </div>
+      </div>
+      <!-- 乗り換え案内（スポット放送のすぐ下・同じ背景色・同じ横幅396px） -->
+      <div class="door-inline-section">
+        <span class="sub-sec-title">乗り換え案内</span>
+        <div class="play-transfer-toggle">
+          <button type="button" class="btn-play-tr off" id="playTrOff" onclick="syncTransfer(false)">無し</button>
+          <button type="button" class="btn-play-tr on" id="playTrOn" onclick="syncTransfer(true)">有り</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 一番下のグレー帯（左に黄色い停止ボタン、右側に音量） -->
+    <div class="play-bottom-bar">
+      <button type="button" class="btn-yellow-stop" onclick="stopAndClosePlayOverlay()">停止</button>
+      <div class="play-volume-col" id="playVolumeText" onclick="openVolumeModal()">音量 : 5</div>
+      <button type="button" class="btn-play-vol" onclick="openVolumeModal()">音量・輝度</button>
+    </div>
+  </div>
+  <!-- ===== スポット放送専用再生オーバーレイ画面 ===== -->
+  <div class="play-overlay" id="spotPlayOverlay">
+    <div class="play-header" style="position: relative;">
+      <button type="button" class="btn-spot-close-top" onclick="closeSpotPlayOverlay()">閉じる</button>
+      <span id="spotPlayHeaderTitle">スポット放送</span>
+    </div>
+
+    <div class="play-lang-bar">
+      <span class="play-lang-label">放送言語</span>
+      <div class="play-lang-badges" id="spotPlayLangBadges">
+        <div class="play-lang-badge" data-lang="ja">日本語</div>
+        <div class="play-lang-badge" data-lang="en">英語</div>
+        <div class="play-lang-badge" data-lang="zh">中国語</div>
+        <div class="play-lang-badge" data-lang="ko">韓国語</div>
+      </div>
+    </div>
+
+    <!-- 真っ白な放送文面エリア -->
+    <div class="script-box" id="spotPlayScriptBox"></div>
+
+    <!-- 中央操作エリア（一回放送 ＆ 繰り返し放送） -->
+    <div class="play-main-area" style="justify-content: flex-start;">
+      <div class="spot-dual-transport">
+        <div class="time-counter" id="spotTimeCounter">00:00 / 00:00</div>
+
+        <div class="spot-btn-pair">
+          <!-- 左：一回放送 -->
+          <div class="spot-mode-col">
+            <span class="spot-mode-label">一回放送</span>
+            <button type="button" class="btn-play-pause" id="btnSpotOnce" onclick="toggleSpotPlayback(false)">
+              <span class="pp-icon" id="spotOnceIcon">▶</span>
+              <span class="pp-label" id="spotOnceLabel">再生</span>
+            </button>
+          </div>
+
+          <!-- 右：繰り返し放送 -->
+          <div class="spot-mode-col">
+            <span class="spot-mode-label">繰り返し放送</span>
+            <button type="button" class="btn-play-pause" id="btnSpotLoop" onclick="toggleSpotPlayback(true)">
+              <span class="pp-icon" id="spotLoopIcon">↻</span>
+              <span class="pp-label" id="spotLoopLabel">再生</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 下部バー（停止・音量・音量変更） -->
+    <div class="play-bottom-bar">
+      <button type="button" class="btn-yellow-stop" onclick="closeSpotPlayOverlay()">停止</button>
+      <div class="play-volume-col" id="spotPlayVolumeText" onclick="openVolumeModal()">音量 : 5</div>
+      <button type="button" class="btn-play-vol" onclick="openVolumeModal()">音量変更</button>
+    </div>
+  </div>
+
+<script src="player.js"></script>
+</body>
+</html>

@@ -96,3 +96,8 @@
 /Users/Sho/Desktop/kobe-ototabi/obj/Debug/net9.0/kobe-ototabi.genruntimeconfig.cache
 /Users/Sho/Desktop/kobe-ototabi/obj/Debug/net9.0/ref/kobe-ototabi.dll
 /Users/Sho/Desktop/kobe-ototabi/obj/Debug/net9.0/compressed/liv329l1va-{0}-l7cb63269m-l7cb63269m.gz
+/Users/Sho/Desktop/kobe-ototabi/obj/Debug/net9.0/compressed/xxur7n5ehf-{0}-6mgdxaxbgd-6mgdxaxbgd.gz
+/Users/Sho/Desktop/kobe-ototabi/obj/Debug/net9.0/compressed/bis6rrn34k-{0}-535uxbc7yn-535uxbc7yn.gz
+/Users/Sho/Desktop/kobe-ototabi/obj/Debug/net9.0/compressed/hhi4ftz49y-{0}-29bn9cpxo5-29bn9cpxo5.gz
+/Users/Sho/Desktop/kobe-ototabi/obj/Debug/net9.0/compressed/ugdwrcm6li-{0}-tj3jo6ofoh-tj3jo6ofoh.gz
+/Users/Sho/Desktop/kobe-ototabi/obj/Debug/net9.0/compressed/w3jhsycql0-{0}-t2adpwaffm-t2adpwaffm.gz
