@@ -54,7 +54,7 @@ async function loadPublicTrainCards() {
       listEl.appendChild(card);
     });
   } catch (err) {
-    listEl.innerHTML = `<div style="color:#fca5a5; text-align:center; padding:30px;">公開データの読み込み待機中です（public_data.json を配置してください）</div>`;
+    listEl.innerHTML = `<div style="color:#fca5a5; text-align:center; padding:30px;">まだデータを作成中です。しばらくお待ちください。</div>`;
   }
 }
 
