@@ -63,7 +63,7 @@ loadPublicTrainCards();
   document.documentElement.style.cssText = 'margin:0; padding:0; width:100%; height:100%; background:#000; overflow:hidden;';
   document.body.style.cssText = 'margin:0; padding:0; width:100%; height:100%; background:#000; display:flex; align-items:center; justify-content:center; overflow:hidden;';
 
-  const screenEl = document.querySelector('.screen') || Array.from(document.querySelectorAll('body > div')).find(d => d.offsetWidth >= 580 && d.offsetWidth <= 620);
+  const screenEl = document.querySelector('.screen') || document.body.firstElementChild;
   if (!screenEl) return;
 
   function applyTabletScale() {
@@ -73,13 +73,14 @@ loadPublicTrainCards();
     const logicalH = vh > vw ? Math.round(600 * (vh / vw)) : 800;
     const scale = Math.min(vw / logicalW, vh / logicalH);
 
-    screenEl.style.width = logicalW + 'px';
-    screenEl.style.height = logicalH + 'px';
-    screenEl.style.maxHeight = 'none';
-    screenEl.style.margin = '0';
-    screenEl.style.flexShrink = '0';
-    screenEl.style.transformOrigin = 'center center';
-    screenEl.style.transform = `scale(${scale})`;
+    screenEl.style.setProperty('width', logicalW + 'px', 'important');
+    screenEl.style.setProperty('max-width', 'none', 'important');
+    screenEl.style.setProperty('height', logicalH + 'px', 'important');
+    screenEl.style.setProperty('max-height', 'none', 'important');
+    screenEl.style.setProperty('margin', '0', 'important');
+    screenEl.style.setProperty('flex-shrink', '0', 'important');
+    screenEl.style.setProperty('transform-origin', 'center center', 'important');
+    screenEl.style.setProperty('transform', `scale(${scale})`, 'important');
   }
 
   applyTabletScale();
