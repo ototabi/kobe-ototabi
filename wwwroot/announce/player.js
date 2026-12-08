@@ -997,7 +997,7 @@ initPlayerScreen();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const logicalW = 600;
-    const logicalH = vh > vw ? Math.min(920, Math.max(760, Math.round(600 * (vh / vw)))) : 800;
+    const logicalH = vh > vw ? Math.round(600 * (vh / vw)) : 800;
     const scale = Math.min(vw / logicalW, vh / logicalH);
 
     screenEl.style.width = logicalW + 'px';
