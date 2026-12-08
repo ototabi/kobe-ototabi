@@ -59,23 +59,32 @@ async function loadPublicTrainCards() {
 }
 
 loadPublicTrainCards();
-// 縦型タブレット画面フィット＆全画面サポート
 (function setupWebTabletView() {
-  document.documentElement.style.backgroundColor = '#000';
-  document.body.style.margin = '0';
-  document.body.style.backgroundColor = '#000';
-  document.body.style.display = 'flex';
-  document.body.style.justifyContent = 'center';
-  document.body.style.minHeight = '100dvh';
+  document.documentElement.style.cssText = 'margin:0; padding:0; width:100%; height:100%; background:#000; overflow:hidden;';
+  document.body.style.cssText = 'margin:0; padding:0; width:100%; height:100%; background:#000; display:flex; align-items:center; justify-content:center; overflow:hidden;';
 
   const screenEl = document.querySelector('.screen') || Array.from(document.querySelectorAll('body > div')).find(d => d.offsetWidth >= 580 && d.offsetWidth <= 620);
-  if (screenEl) {
-    screenEl.style.width = '600px';
-    screenEl.style.minHeight = '100dvh';
-    screenEl.style.maxHeight = '100dvh';
+  if (!screenEl) return;
+
+  function applyTabletScale() {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const logicalW = 600;
+    const logicalH = vh > vw ? Math.min(920, Math.max(760, Math.round(600 * (vh / vw)))) : 800;
+    const scale = Math.min(vw / logicalW, vh / logicalH);
+
+    screenEl.style.width = logicalW + 'px';
+    screenEl.style.height = logicalH + 'px';
+    screenEl.style.maxHeight = 'none';
+    screenEl.style.margin = '0';
+    screenEl.style.flexShrink = '0';
+    screenEl.style.transformOrigin = 'center center';
+    screenEl.style.transform = `scale(${scale})`;
   }
 
-  // 最初の画面タップ時に全画面＋縦向きロックを試行（対応ブラウザ用）
+  applyTabletScale();
+  window.addEventListener('resize', applyTabletScale);
+
   const tryFullscreen = () => {
     const el = document.documentElement;
     if (!document.fullscreenElement && el.requestFullscreen) {
@@ -83,6 +92,7 @@ loadPublicTrainCards();
         if (screen.orientation && screen.orientation.lock) {
           screen.orientation.lock('portrait').catch(() => {});
         }
+        setTimeout(applyTabletScale, 150);
       }).catch(() => {});
     }
     document.removeEventListener('pointerdown', tryFullscreen);

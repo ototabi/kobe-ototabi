@@ -57,7 +57,6 @@ function renderTrainScreen(train) {
   let broadcastCardCount = 0;
 
   (train.stations || []).forEach((st) => {
-    // 1. 「通過駅」
     if (st.timing === '通過駅') {
       const passRow = document.createElement('div');
       passRow.className = 'pass-station-row';
@@ -66,7 +65,6 @@ function renderTrainScreen(train) {
       return;
     }
 
-    // 2. 「到着前」以外はカードより先に駅見出しバー（青）を追加
     if (st.timing !== '到着前' && st.stationName !== lastStation) {
       const stRow = document.createElement('div');
       stRow.className = 'station-row';
@@ -76,7 +74,6 @@ function renderTrainScreen(train) {
       lastStation = st.stationName;
     }
 
-    // 3. 放送カードを生成
     const card = document.createElement('div');
     const cardIdx = broadcastCardCount;
     const defaultColor = st.timing === '到着前' ? 'row-orange-bright' : 'row-pink-muted';
@@ -104,7 +101,6 @@ function renderTrainScreen(train) {
     routeList.appendChild(card);
     broadcastCardCount++;
 
-    // 4. 「到着前」の場合はカードの下に駅見出しバー（青）を追加
     if (st.timing === '到着前' && st.stationName !== lastStation) {
       const stRow = document.createElement('div');
       stRow.className = 'station-row';
@@ -115,7 +111,6 @@ function renderTrainScreen(train) {
     }
   });
 
-  // 青い縦線がスクロール余白の一番下まで途切れないように伸ばす
   const routeLine = routeList.querySelector('.route-line');
   if (routeLine) {
     routeLine.style.height = routeList.scrollHeight + 'px';
@@ -152,7 +147,6 @@ function getActiveLanguages() {
   return active;
 }
 
-// 音声の長さを事前計測する関数
 function getAudioDuration(dataUrl) {
   return new Promise((resolve) => {
     if (!dataUrl) { resolve(0); return; }
@@ -174,7 +168,6 @@ async function openPlayScreenForStation(cardEl, stationData) {
   currentCardIndex = cardEl.dataset.cardIndex !== undefined ? Number(cardEl.dataset.cardIndex) : -1;
 
 openPlayScreenForStation
-  // 2. ヘッダータイトルと扉状態の引き継ぎ
   const titleText = `${stationData.stationName}${stationData.timing}`;
   document.getElementById('playHeaderTitle').textContent = titleText;
 
@@ -184,7 +177,6 @@ openPlayScreenForStation
     b.classList.toggle('selected', b.textContent.trim() === doorState);
   });
 
-  // 3. 放送言語バッジの初期状態（選択されていない言語は非表示にする）
   const activeLangs = getActiveLanguages();
   document.querySelectorAll('#playLangBadges .play-lang-badge').forEach(badge => {
     const l = badge.dataset.lang;
@@ -198,7 +190,6 @@ openPlayScreenForStation
   });
 
 
-  // 追加するスポット放送は最初はすべてOFF（なし）＋スロットを空にする
   addedSpotsList = [];
   renderAddedSpotSlots();
   ['miniJa', 'miniEn', 'miniZh', 'miniKo'].forEach(id => {
@@ -206,24 +197,19 @@ openPlayScreenForStation
     if (mini) mini.classList.remove('on');
   });
 
-  // 4. 再生キュー・文面・総時間（(音声の個数 - 1)秒の間隔込み）を計算
   await buildQueueAndDuration(stationData, doorState, activeLangs);
 
-  // 5. ボタンを最初は「▶ 再生」にセット
   setPlayButtonUI(false);
 
-  // 6. 下から上へアクセレーション付きでスライドイン
   const overlay = document.getElementById('playOverlay');
   overlay.classList.add('open');
 
-  // スライド完了（0.42秒後）に言語バッジを0.1秒で淡いオレンジ＋灰字へ変更
   setTimeout(() => {
     document.querySelectorAll('#playLangBadges .play-lang-badge.moving-active').forEach(badge => {
       badge.classList.remove('moving-active');
       badge.classList.add('settled-active');
     });
 
-    // 自動モードの場合は、上り切ってから0.5秒後に一時停止マークに切り替えて再生開始
     const isAuto = document.getElementById('btnMethod')?.textContent.trim() === '自動';
     if (isAuto) {
       autoStartTimeout = setTimeout(() => {
@@ -238,17 +224,15 @@ async function buildQueueAndDuration(stationData, doorState, activeLangs) {
   const langLabelMap = { ja: '日：', en: '英：', zh: '中：', ko: '韓：' };
   const isTransferOn = document.getElementById('playTrOn')?.classList.contains('on');
 
-  // 扉状態（右扉開 / 左扉開）に対応するスポット放送（「右扉開案内」「左扉開案内」）を取得
   let targetExitSpot = null;
   if (doorState === '右扉開' || doorState === '左扉開') {
-    const exactName = `${doorState}案内`; // 「右扉開案内」または「左扉開案内」
+    const exactName = `${doorState}案内`; 
     targetExitSpot = allSpots.find(s =>
       (s.name === exactName || s.name.includes(doorState)) &&
       (s.targetTrainIds.includes('ALL') || s.targetTrainIds.includes(String(currentTrain?.id)))
     );
   }
 
-  // 1. 基本放送・乗換案内・出口案内を言語ごとに組み立てる（音声があるもののみ）
   activeLangs.forEach(lang => {
     (stationData.parts || []).forEach(part => {
       if (part.type === 'voice') {
@@ -282,7 +266,7 @@ async function buildQueueAndDuration(stationData, doorState, activeLangs) {
     });
   });
 
-  // 2. 追加されたスポット放送（最大2件）を選択中のスポット言語で追加（音声があるもののみ）
+
   const spotLangs = getActiveSpotLanguages();
   if (addedSpotsList.length > 0 && spotLangs.length > 0) {
     spotLangs.forEach(lang => {
@@ -299,11 +283,11 @@ async function buildQueueAndDuration(stationData, doorState, activeLangs) {
     });
   }
 
-  // 初期状態は放送文面を空白にする
+
   const box = document.getElementById('playScriptBox');
   if (box) box.textContent = '';
 
-  // 総時間の計算：音声ファイルの長さをそのまま合計
+
   let sumAudioSec = 0;
   for (const item of currentQueue) {
     if (item.audio) {
@@ -334,7 +318,7 @@ function playQueueStep() {
     return;
   }
 
-  // 音声があるパーツだけ文面を表示して再生
+
   showSingleScript(currentQueueIndex);
 
   const audio = new Audio(item.audio);
@@ -362,7 +346,7 @@ async function selectPlayDoor(btn) {
   await rebuildWithAddedSpotsIfIdle();
 }
 
-// 指定した番号の1パーツ分の文面だけを画面に表示する関数
+
 function showSingleScript(index) {
   const box = document.getElementById('playScriptBox');
   if (!box) return;
@@ -388,11 +372,11 @@ function playQueueStep() {
   }
 
   const item = currentQueue[currentQueueIndex];
-  // 今のパーツの文面に切り替える
+
   showSingleScript(currentQueueIndex);
 
   if (!item.audio) {
-    // 音声ファイルが未登録のパーツは1秒表示してから次へ
+
     currentQueueIndex++;
     if (currentQueueIndex < currentQueue.length && isPlayingSequence && !isPaused) {
       gapTimeout = setTimeout(() => {
@@ -405,7 +389,7 @@ function playQueueStep() {
   }
 
   if (!item.audio) {
-    // 音声ファイルが未登録のパーツはすぐ次へ進む
+
     currentQueueIndex++;
     playQueueStep();
     return;
@@ -418,7 +402,6 @@ function playQueueStep() {
   audio.onended = () => {
     activeAudio = null;
     currentQueueIndex++;
-    // 1秒待たずに即座に次の音声＆文面へ切り替える
     playQueueStep();
   };
 
@@ -514,18 +497,18 @@ function advanceToNextBroadcastCard(finishedIdx) {
   cards.forEach((card, idx) => {
     card.classList.remove('row-red-bright', 'row-orange-bright', 'row-pink-muted', 'row-done-grey');
     if (idx <= finishedIdx) {
-      // 終わったカードとその前のカードを灰色にする
+
       card.classList.add('row-done-grey');
     } else if (idx === nextIdx) {
-      // 次の放送場面を赤色にする
+
       card.classList.add('row-red-bright');
     } else {
-      // それ以降は本来の未再生色
+
       card.classList.add(card.dataset.defaultColor || 'row-pink-muted');
     }
   });
 
-  // 「自動」モードのときは、再生画面が下に消え切って（0.85秒）から0.7秒後（計1.55秒後）にスライドする
+
   const isAuto = document.getElementById('btnMethod')?.textContent.trim() === '自動';
   const nextCard = cards[nextIdx];
   if (isAuto && nextCard) {
@@ -538,27 +521,28 @@ function advanceToNextBroadcastCard(finishedIdx) {
       if (stHeader) targetTopEl = stHeader;
     }
 
-    // 最後のカードが下部バーの直前に来る位置を上限とし、それ以上はスクロールしない
+
     const maxScrollTop = Math.max(0, routeList.scrollHeight - routeList.clientHeight);
     const targetScrollTop = Math.min(targetTopEl.offsetTop, maxScrollTop);
 
     setTimeout(() => {
       smoothPushScroll(routeList, targetScrollTop, 650);
-    }, 1550); // 下に消える時間(850ms) ＋ 待機(700ms) = 1550ms
+    }, 1550); 
+    
   }
 }
 
-// ぐっと押し上げて最後ゆっくり止まるイーズアウト・スクロール
+
 function smoothPushScroll(container, targetTop, duration) {
   const startTop = container.scrollTop;
   const distance = targetTop - startTop;
-  if (Math.abs(distance) < 2) return; // すでに同じ位置なら移動しない
+  if (Math.abs(distance) < 2) return; 
 
+  
   const startTime = performance.now();
   function step(now) {
     const elapsed = now - startTime;
     const progress = Math.min(elapsed / duration, 1);
-    // 最初はぐっと進み、最後ゆっくり減速するイーズアウト曲線
     const ease = 1 - Math.pow(1 - progress, 3);
     container.scrollTop = startTop + distance * ease;
     if (progress < 1) {
@@ -572,7 +556,6 @@ async function selectPlayDoor(btn) {
   document.querySelectorAll('#playDoorRow .play-door-btn').forEach(b => b.classList.remove('selected'));
   btn.classList.add('selected');
 
-  // 再生画面で扉を変えた場合、再生停止中ならキューと時間を再計算
   if (!isPlayingSequence && currentStationData) {
     const doorState = btn.textContent.trim();
     const activeLangs = getActiveLanguages();
@@ -756,7 +739,6 @@ function openSpotModal() {
           await rebuildWithAddedSpotsIfIdle();
           overlay.remove();
         } else {
-          // メイン画面から開いた場合は、スポット放送専用再生画面を開く
           overlay.remove();
           openSpotPlayScreen(spot);
         }
@@ -873,7 +855,6 @@ function updateSpotButtonsUI() {
 function toggleSpotPlayback(isLoopMode) {
   if (spotQueue.length === 0) return;
 
-  // 同じモードが再生中なら一時停止
   if (spotIsPlaying && !spotIsPaused && spotIsLooping === isLoopMode) {
     spotIsPaused = true;
     if (spotActiveAudio) spotActiveAudio.pause();
@@ -882,7 +863,6 @@ function toggleSpotPlayback(isLoopMode) {
     return;
   }
 
-  // 一時停止中から同じモードを再開
   if (spotIsPaused && spotIsLooping === isLoopMode) {
     spotIsPaused = false;
     updateSpotButtonsUI();
@@ -892,7 +872,6 @@ function toggleSpotPlayback(isLoopMode) {
     return;
   }
 
-  // 新規再生（または一回⇔繰り返しの切り替え）
   stopSpotPlaybackOnly();
   spotIsPlaying = true;
   spotIsPaused = false;
@@ -909,13 +888,11 @@ function playSpotQueueStep() {
 
   if (spotQueueIndex >= spotQueue.length) {
     if (spotIsLooping) {
-      // 繰り返し放送なら最初からループ再生
       spotQueueIndex = 0;
       spotElapsedSec = 0;
       playSpotQueueStep();
       return;
     } else {
-      // 一回放送なら完了して下へ閉じる
       document.getElementById('spotTimeCounter').textContent = `${formatSec(spotTotalSec)} / ${formatSec(spotTotalSec)}`;
       setTimeout(() => {
         closeSpotPlayOverlay();
@@ -1009,23 +986,32 @@ function openVolumeModal() {
 }
 
 initPlayerScreen();
-// 縦型タブレット画面フィット＆全画面サポート
 (function setupWebTabletView() {
-  document.documentElement.style.backgroundColor = '#000';
-  document.body.style.margin = '0';
-  document.body.style.backgroundColor = '#000';
-  document.body.style.display = 'flex';
-  document.body.style.justifyContent = 'center';
-  document.body.style.minHeight = '100dvh';
+  document.documentElement.style.cssText = 'margin:0; padding:0; width:100%; height:100%; background:#000; overflow:hidden;';
+  document.body.style.cssText = 'margin:0; padding:0; width:100%; height:100%; background:#000; display:flex; align-items:center; justify-content:center; overflow:hidden;';
 
   const screenEl = document.querySelector('.screen') || Array.from(document.querySelectorAll('body > div')).find(d => d.offsetWidth >= 580 && d.offsetWidth <= 620);
-  if (screenEl) {
-    screenEl.style.width = '600px';
-    screenEl.style.minHeight = '100dvh';
-    screenEl.style.maxHeight = '100dvh';
+  if (!screenEl) return;
+
+  function applyTabletScale() {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const logicalW = 600;
+    const logicalH = vh > vw ? Math.min(920, Math.max(760, Math.round(600 * (vh / vw)))) : 800;
+    const scale = Math.min(vw / logicalW, vh / logicalH);
+
+    screenEl.style.width = logicalW + 'px';
+    screenEl.style.height = logicalH + 'px';
+    screenEl.style.maxHeight = 'none';
+    screenEl.style.margin = '0';
+    screenEl.style.flexShrink = '0';
+    screenEl.style.transformOrigin = 'center center';
+    screenEl.style.transform = `scale(${scale})`;
   }
 
-  // 最初の画面タップ時に全画面＋縦向きロックを試行（対応ブラウザ用）
+  applyTabletScale();
+  window.addEventListener('resize', applyTabletScale);
+
   const tryFullscreen = () => {
     const el = document.documentElement;
     if (!document.fullscreenElement && el.requestFullscreen) {
@@ -1033,6 +1019,7 @@ initPlayerScreen();
         if (screen.orientation && screen.orientation.lock) {
           screen.orientation.lock('portrait').catch(() => {});
         }
+        setTimeout(applyTabletScale, 150);
       }).catch(() => {});
     }
     document.removeEventListener('pointerdown', tryFullscreen);
