@@ -105,400 +105,6 @@
   color: #777;
 }
 
-/* ステータスバッジ（未解決・解決済み） */
-.status-badge {
-  font-size: 12px;
-  padding: 2px 8px;
-  border-radius: 12px;
-  font-weight: bold;
-}
-
-.status-unresolved {
-  background: #ffe8e8;
-  color: #d93025;
-  border: 1px solid #f5c2c7;
-}
-
-.status-resolved {
-  background: #e6f4ea;
-  color: #137333;
-  border: 1px solid #ceead6;
-}
-
-.post-body {
-  margin: 8px 0 12px;
-  white-space: pre-wrap;
-  line-height: 1.5;
-}
-
-/* 返信エリア */
-.replies-area {
-  margin-top: 12px;
-  padding-left: 16px;
-  border-left: 3px solid #e0e0e0;
-}
-
-.reply-item {
-  background: #f9f9f9;
-  padding: 8px 12px;
-  border-radius: 6px;
-  margin-bottom: 8px;
-  font-size: 14px;
-}
-
-.reply-form {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
-  flex-wrap: wrap;
-}
-
-.reply-form input {
-  padding: 6px 10px;
-  border: 1px solid #ccc;
-  border-radius: 4px;
-  font-size: 13px;
-}
-
-.reply-name-input { width: 140px; }
-.reply-text-input { flex: 1; min-width: 200px; }
-
-.btn-small {
-  padding: 5px 10px;
-  font-size: 12px;
-  border-radius: 4px;
-  border: 1px solid #ccc;
-  background: #fff;
-  cursor: pointer;
-}
-
-.btn-admin {
-  background: #333;
-  color: #fff;
-  border: none;
-  margin-left: auto;
-}
-
-/* 管理人の返信枠 */
-.reply-admin {
-  background: #f0f7ff;
-  border-left: 3px solid #0066cc;
-}
-
-/* 「管理人」バッジ */
-.admin-badge {
-  background: #d93025;
-  color: #fff;
-  font-size: 11px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-weight: bold;
-  margin-right: 4px;
-  vertical-align: middle;
-}
-
-<script type="module">
-  const host = "www." + "gstatic" + ".com";
-  const baseUrl = "https://" + host + "/firebasejs/13.5.1/";
-  const { initializeApp } = await import(baseUrl + "firebase-app.js");
-  const { 
-    getFirestore, collection, addDoc, getDocs, doc, updateDoc, 
-    query, orderBy, serverTimestamp, arrayUnion 
-  } = await import(baseUrl + "firebase-firestore.js");
-
-  const firebaseConfig = {
-    apiKey: "AIzaSyC4DCri29h-XlnErJzssv5aYPtDUb51ijI",
-    authDomain: "my-website-board-66f2d." + "firebaseapp" + ".com",
-    projectId: "my-website-board-66f2d",
-    storageBucket: "my-website-board-66f2d." + "firebasestorage" + ".app",
-    messagingSenderId: "946640344026",
-    appId: "1:946640344026:web:73f917f5de3f3c480a66e3"
-  };
-
-  // ★管理者モード用の合言葉（好きな英数字に変更してください）
-  const ADMIN_PASS = "secret123";
-
-  // URLに ?admin=secret123 がついているか判定
-  const urlParams = new URLSearchParams(window.location.search);
-  const isAdmin = urlParams.get("admin") === ADMIN_PASS;
-
-  const app = initializeApp(firebaseConfig);
-  const db = getFirestore(app);
-  const postsCol = collection(db, "board_posts");
-
-  // HTMLエスケープ処理（悪意あるスクリプト実行を防ぐ）
-  function escapeHtml(str) {
-    return str.replace(/[&<>"']/g, m => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[m]));
-  }
-
-  // 投稿一覧を読み込んで表示する関数
-  async function loadPosts() {
-    const listEl = document.getElementById("posts-list");
-    const q = query(postsCol, orderBy("createdAt", "desc"));
-    const snapshot = await getDocs(q);
-
-    if (snapshot.empty) {
-      listEl.innerHTML = "<p>まだ投稿はありません。</p>";
-      return;
-    }
-
-    listEl.innerHTML = "";
-    snapshot.forEach(docSnap => {
-      const data = docSnap.data();
-      const id = docSnap.id;
-      const isResolved = data.status === "resolved";
-      
-      const dateStr = data.createdAt 
-        ? data.createdAt.toDate().toLocaleString("ja-JP", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
-        : "たった今";
-
-      // 返信リストのHTML生成（r.isAdmin が true なら管理人スタイル＆バッジを付与）
-      const repliesHtml = (data.replies || []).map(r => `
-        <div class="reply-item ${r.isAdmin ? "reply-admin" : ""}">
-          <strong>${escapeHtml(r.name)}</strong>
-          ${r.isAdmin ? '<span class="admin-badge">管理人</span>' : ''}
-          <span class="post-date">${escapeHtml(r.date || "")}</span>
-          <div style="margin-top:4px; white-space:pre-wrap;">${escapeHtml(r.text)}</div>
-        </div>
-      `).join("");
-
-      // 管理者モードの時だけ表示する切り替えボタン
-      const adminBtnHtml = isAdmin 
-        ? `<button class="btn-small btn-admin" onclick="toggleStatus('${id}', '${data.status || "unresolved"}')">
-             ${isResolved ? "未解決に戻す" : "解決済みにする"}
-           </button>`
-        : "";
-
-      // 管理人モードなら名前の初期値に「管理人」を入れる
-      const defaultReplyName = isAdmin ? "管理人" : "";
-
-      const card = document.createElement("div");
-      card.className = "post-card";
-      card.innerHTML = `
-        <div class="post-header">
-          <span class="status-badge ${isResolved ? "status-resolved" : "status-unresolved"}">
-            ${isResolved ? "解決済み" : "未解決"}
-          </span>
-          <span class="post-name">${escapeHtml(data.name)}</span>
-          <span class="post-date">${dateStr}</span>
-          ${adminBtnHtml}
-        </div>
-        <div class="post-body">${escapeHtml(data.content)}</div>
-
-        <div class="replies-area">
-          ${repliesHtml}
-          <form class="reply-form" onsubmit="submitReply(event, '${id}')">
-            <input type="text" class="reply-name-input" placeholder="名前" value="${defaultReplyName}" required maxlength="30">
-            <input type="text" class="reply-text-input" placeholder="返信を書く..." required maxlength="300">
-            <button type="submit" class="btn-small">返信</button>
-          </form>
-        </div>
-      `;
-      listEl.appendChild(card);
-    });
-  }
-
-  // 新規投稿処理
-  document.getElementById("post-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const nameInput = document.getElementById("post-name");
-    const contentInput = document.getElementById("post-content");
-
-    await addDoc(postsCol, {
-      name: nameInput.value.trim(),
-      content: contentInput.value.trim(),
-      status: "unresolved",
-      createdAt: serverTimestamp(),
-      replies: []
-    });
-
-    nameInput.value = "";
-    contentInput.value = "";
-    loadPosts();
-  });
-
-  // 返信投稿処理（管理者モード中なら isAdmin: true を記録）
-  window.submitReply = async (e, postId) => {
-    e.preventDefault();
-    const form = e.target;
-    const name = form.querySelector(".reply-name-input").value.trim();
-    const text = form.querySelector(".reply-text-input").value.trim();
-    const nowStr = new Date().toLocaleString("ja-JP", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-
-    const postRef = doc(db, "board_posts", postId);
-    await updateDoc(postRef, {
-      replies: arrayUnion({ 
-        name, 
-        text, 
-        date: nowStr,
-        isAdmin: isAdmin 
-      })
-    });
-
-    loadPosts();
-  };
-
-  // 「未解決」⇔「解決済み」の切り替え処理
-  window.toggleStatus = async (postId, currentStatus) => {
-    const nextStatus = currentStatus === "resolved" ? "unresolved" : "resolved";
-    const postRef = doc(db, "board_posts", postId);
-    await updateDoc(postRef, { status: nextStatus });
-    loadPosts();
-  };
-
-  // 初回読み込み
-  loadPosts();
-</script>
-
-
-
-<script type="module">
-  import { initializeApp } from "https://gstatic.com";
-  import { 
-    getFirestore, collection, addDoc, getDocs, doc, updateDoc, 
-    query, orderBy, serverTimestamp, arrayUnion 
-  } from "https://gstatic.com";
-
-  // ★1. ここにFirebaseコンソールの「プロジェクトの設定」からコピーした設定を貼る
-  const firebaseConfig = {
-    apiKey: "あなたのAPI_KEY",
-    authDomain: "あなたのPROJECT_https://firebaseapp.com",
-    projectId: "あなたのPROJECT_ID",
-    storageBucket: "あなたのPROJECT_https://appspot.com",
-    messagingSenderId: "あなたのSENDER_ID",
-    appId: "あなたのAPP_ID"
-  };
-
-  // ★2. 管理者モード用の合言葉（好きな英数字に変更してください）
-  const ADMIN_PASS = "secret123";
-
-  // URLに ?admin=secret123 がついているか判定
-  const urlParams = new URLSearchParams(window.location.search);
-  const isAdmin = urlParams.get("admin") === ADMIN_PASS;
-
-  const app = initializeApp(firebaseConfig);
-  const db = getFirestore(app);
-  const postsCol = collection(db, "board_posts");
-
-  // HTMLエスケープ処理（悪意あるスクリプト実行を防ぐ）
-  function escapeHtml(str) {
-    return str.replace(/[&<>"']/g, m => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[m]));
-  }
-
-  // 投稿一覧を読み込んで表示する関数
-  async function loadPosts() {
-    const listEl = document.getElementById("posts-list");
-    const q = query(postsCol, orderBy("createdAt", "desc"));
-    const snapshot = await getDocs(q);
-
-    if (snapshot.empty) {
-      listEl.innerHTML = "<p>まだ投稿はありません。</p>";
-      return;
-    }
-
-    listEl.innerHTML = "";
-    snapshot.forEach(docSnap => {
-      const data = docSnap.data();
-      const id = docSnap.id;
-      const isResolved = data.status === "resolved";
-      
-      // 日付フォーマット
-      const dateStr = data.createdAt 
-        ? data.createdAt.toDate().toLocaleString("ja-JP", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
-        : "たった今";
-
-      // 返信リストのHTML生成
-      const repliesHtml = (data.replies || []).map(r => `
-        <div class="reply-item">
-          <strong>${escapeHtml(r.name)}</strong> <span class="post-date">${escapeHtml(r.date || "")}</span>
-          <div style="margin-top:4px; white-space:pre-wrap;">${escapeHtml(r.text)}</div>
-        </div>
-      `).join("");
-
-      // 管理者モードの時だけ表示する切り替えボタン
-      const adminBtnHtml = isAdmin 
-        ? `<button class="btn-small btn-admin" onclick="toggleStatus('${id}', '${data.status || "unresolved"}')">
-             ${isResolved ? "未解決に戻す" : "解決済みにする"}
-           </button>`
-        : "";
-
-      const card = document.createElement("div");
-      card.className = "post-card";
-      card.innerHTML = `
-        <div class="post-header">
-          <span class="status-badge ${isResolved ? "status-resolved" : "status-unresolved"}">
-            ${isResolved ? "解決済み" : "未解決"}
-          </span>
-          <span class="post-name">${escapeHtml(data.name)}</span>
-          <span class="post-date">${dateStr}</span>
-          ${adminBtnHtml}
-        </div>
-        <div class="post-body">${escapeHtml(data.content)}</div>
-
-        <div class="replies-area">
-          ${repliesHtml}
-          <form class="reply-form" onsubmit="submitReply(event, '${id}')">
-            <input type="text" class="reply-name-input" placeholder="名前" required maxlength="30">
-            <input type="text" class="reply-text-input" placeholder="返信を書く..." required maxlength="300">
-            <button type="submit" class="btn-small">返信</button>
-          </form>
-        </div>
-      `;
-      listEl.appendChild(card);
-    });
-  }
-
-  // 新規投稿処理
-  document.getElementById("post-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const nameInput = document.getElementById("post-name");
-    const contentInput = document.getElementById("post-content");
-
-    await addDoc(postsCol, {
-      name: nameInput.value.trim(),
-      content: contentInput.value.trim(),
-      status: "unresolved", // 初期状態は「未解決」
-      createdAt: serverTimestamp(),
-      replies: []
-    });
-
-    nameInput.value = "";
-    contentInput.value = "";
-    loadPosts();
-  });
-
-  // 返信投稿処理
-  window.submitReply = async (e, postId) => {
-    e.preventDefault();
-    const form = e.target;
-    const name = form.querySelector(".reply-name-input").value.trim();
-    const text = form.querySelector(".reply-text-input").value.trim();
-    const nowStr = new Date().toLocaleString("ja-JP", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-
-    const postRef = doc(db, "board_posts", postId);
-    await updateDoc(postRef, {
-      replies: arrayUnion({ name, text, date: nowStr })
-    });
-
-    loadPosts();
-  };
-
-  // 「未解決」⇔「解決済み」の切り替え処理
-  window.toggleStatus = async (postId, currentStatus) => {
-    const nextStatus = currentStatus === "resolved" ? "unresolved" : "resolved";
-    const postRef = doc(db, "board_posts", postId);
-    await updateDoc(postRef, { status: nextStatus });
-    loadPosts();
-  };
-
-  // 初回読み込み
-  loadPosts();
-</script>
-
 
 </style>
 
@@ -563,13 +169,24 @@
 
 @{
     string story3 = @"音声は、基本的に自分が録音した音声です。なお、音源の一部は、他の方からご提供してくださった音声も含んでおります。本当に、ありがとうございます。
-    ・NOT IN SERVICE 様
-    ・μ'wing 様
+音声を提供してくれた方々：
 ";
 }
 
-<div style="max-width: 800px; margin: 40px auto; padding: 0 20px; line-height: 1.8; white-space: pre-wrap; font-family: 'Sawarabi Gothic', 'Yu Gothic', serif !important; font-weight: 700;">@story3</div>
 
+
+<div style="max-width: 800px; margin: 40px auto; padding: 0 20px; line-height: 1.8; white-space: pre-wrap; font-family: 'Sawarabi Gothic', 'Yu Gothic', serif !important; font-weight: 700;">@story3</div>
+<div style="max-width: 800px; margin: 20px auto; padding: 0 20px;">
+    <a href="https://youtube.com/@@viewtube-byukun?si=G8BaoLBjB2vfXxDO" style="display: inline-block; padding: 10px 20px; background-color: #ffffff; color: rgb(24, 3, 247); text-decoration: none; border-radius: 6px; font-weight: bold;">
+        ・ビューくん 様
+    </a>
+    <a href="https://youtube.com/@@wing3800?si=ACHsNir94QEb2r7g" style="display: inline-block; padding: 10px 20px; background-color: #ffffff; color: rgb(24, 3, 247); text-decoration: none; border-radius: 6px; font-weight: bold;">
+        ・μ'wing 様
+    </a>
+    <a href="https://youtube.com/@@sabumeguro3121?si=dd6xqLIPOBjkmovr" style="display: inline-block; padding: 10px 20px; background-color: #ffffff; color: rgb(24, 3, 247); text-decoration: none; border-radius: 6px; font-weight: bold;">
+        ・NOT IN SERVICE 様
+    </a>
+</div>
 <div id="section2" style="max-width: 800px; margin: 40px auto; padding: 20px; background-color: #f4f8fb; border-left: 5px solid #0072bc;">
     <h2 style="margin-top: 0; font-size: 1.4rem;">3. 音源を提供</h2>
 </div>
@@ -593,30 +210,21 @@
 </div>
 
 @{
-    string story6 = @"当シミュレーターにおいて不具合があった場合、ここに投稿してください。
-    ご使用の端末、ブラウザアプリ、OSも合わせて教えていただけたら幸いです。
+    string story6 = @"不具合などがございましたら、お手数ですが下のフォームでお知らせ願います。
 ";
 }
 
 <div style="max-width: 800px; margin: 40px auto; padding: 0 20px; line-height: 1.8; white-space: pre-wrap; font-family: 'Sawarabi Gothic', 'Yu Gothic', serif !important; font-weight: 700;">@story6</div>
-<section class="board-container">
-  <h2>不具合報告</h2>
+<div style="max-width: 800px; margin: 20px auto; padding: 0 20px;">
+    <a href="https://forms.gle/fvBUvcfQ9wQG5ef98" style="display: inline-block; padding: 10px 20px; background-color: #e3ffeb; color: rgb(0, 0, 0); text-decoration: none; border-radius: 6px; font-weight: bold;">
+        ▶︎ 不具合報告
+    </a>
 
-  <!-- 新規投稿フォーム -->
-  <form id="post-form" class="post-form">
-    <input type="text" id="post-name" placeholder="お名前（ニックネーム可）" required maxlength="30">
-    <textarea id="post-content" placeholder="不具合箇所を入力してください" required rows="3" maxlength="500"></textarea>
-    <button type="submit">投稿する</button>
-  </form>
+</div>
 
-  <!-- 投稿一覧が表示されるエリア -->
-  <div id="posts-list" class="posts-list">
-    <p>読み込み中...</p>
-  </div>
-</section>
 
 <div id="section2" style="max-width: 800px; margin: 40px auto; padding: 20px; background-color: #fbf4f4; border-left: 5px solid #bc0000;">
-    <h2 style="margin-top: 0; font-size: 1.4rem;">4. 著作権について</h2>
+    <h2 style="margin-top: 0; font-size: 1.4rem;">5. 著作権について</h2>
 </div>
 
 @{
@@ -632,150 +240,14 @@
     </a>
 
 </div>
-<script type="module">
-  const baseUrl = "https://" + "https://gstatic.com" + "/firebasejs/13.5.1/";
-  const { initializeApp } = await import(baseUrl + "firebase-app.js");
-  const { 
-    getFirestore, collection, addDoc, getDocs, doc, updateDoc, 
-    query, orderBy, serverTimestamp, arrayUnion 
-  } = await import(baseUrl + "firebase-firestore.js");
 
-  const firebaseConfig = {
-    apiKey: "AIzaSyC4DCri29h-XlnErJzssv5aYPtDUb51ijI",
-    authDomain: "https://firebaseapp.com",
-    projectId: "my-website-board-66f2d",
-    storageBucket: "my-website-board-66f2d.firebasestorage.app",
-    messagingSenderId: "946640344026",
-    appId: "1:946640344026:web:73f917f5de3f3c480a66e3"
-  };
+<div id="section2" style="max-width: 800px; margin: 40px auto; padding: 20px; background-color: #f2f2f2; border-left: 5px solid #7b7b7b;">
+    <h2 style="margin-top: 0; font-size: 1.4rem;">6. 更新状況</h2>
+</div>
 
-  // ★管理者モード用の合言葉（好きな英数字に変更してください）
-  const ADMIN_PASS = "secret123";
+@{
+    string story7 = @"26.12.19　試験公開
+";
+}
 
-  // URLに ?admin=secret123 がついているか判定
-  const urlParams = new URLSearchParams(window.location.search);
-  const isAdmin = urlParams.get("admin") === ADMIN_PASS;
-
-  const app = initializeApp(firebaseConfig);
-  const db = getFirestore(app);
-  const postsCol = collection(db, "board_posts");
-
-  // HTMLエスケープ処理（悪意あるスクリプト実行を防ぐ）
-  function escapeHtml(str) {
-    return str.replace(/[&<>"']/g, m => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[m]));
-  }
-
-  // 投稿一覧を読み込んで表示する関数
-  async function loadPosts() {
-    const listEl = document.getElementById("posts-list");
-    const q = query(postsCol, orderBy("createdAt", "desc"));
-    const snapshot = await getDocs(q);
-
-    if (snapshot.empty) {
-      listEl.innerHTML = "<p>まだ投稿はありません。</p>";
-      return;
-    }
-
-    listEl.innerHTML = "";
-    snapshot.forEach(docSnap => {
-      const data = docSnap.data();
-      const id = docSnap.id;
-      const isResolved = data.status === "resolved";
-      
-      // 日付フォーマット
-      const dateStr = data.createdAt 
-        ? data.createdAt.toDate().toLocaleString("ja-JP", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
-        : "たった今";
-
-      // 返信リストのHTML生成（管理人判定つき）
-      const repliesHtml = (data.replies || []).map(r => `
-        <div class="reply-item ${r.isAdmin ? "reply-admin" : ""}">
-          ${r.isAdmin ? '<span class="admin-badge">管理人</span>' : ""}
-          <strong>${escapeHtml(r.name)}</strong> <span class="post-date">${escapeHtml(r.date || "")}</span>
-          <div style="margin-top:4px; white-space:pre-wrap;">${escapeHtml(r.text)}</div>
-        </div>
-      `).join("");
-
-
-      // 管理者モードの時だけ表示する切り替えボタン
-      const adminBtnHtml = isAdmin 
-        ? `<button class="btn-small btn-admin" onclick="toggleStatus('${id}', '${data.status || "unresolved"}')">
-             ${isResolved ? "未解決に戻す" : "解決済みにする"}
-           </button>`
-        : "";
-
-      const card = document.createElement("div");
-      card.className = "post-card";
-      card.innerHTML = `
-        <div class="post-header">
-          <span class="status-badge ${isResolved ? "status-resolved" : "status-unresolved"}">
-            ${isResolved ? "解決済み" : "未解決"}
-          </span>
-          <span class="post-name">${escapeHtml(data.name)}</span>
-          <span class="post-date">${dateStr}</span>
-          ${adminBtnHtml}
-        </div>
-        <div class="post-body">${escapeHtml(data.content)}</div>
-
-        <div class="replies-area">
-          ${repliesHtml}
-          <form class="reply-form" onsubmit="submitReply(event, '${id}')">
-            <input type="text" class="reply-name-input" placeholder="名前" required maxlength="30">
-            <input type="text" class="reply-text-input" placeholder="返信を書く..." required maxlength="300">
-            <button type="submit" class="btn-small">返信</button>
-          </form>
-        </div>
-      `;
-      listEl.appendChild(card);
-    });
-  }
-
-  // 新規投稿処理
-  document.getElementById("post-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const nameInput = document.getElementById("post-name");
-    const contentInput = document.getElementById("post-content");
-
-    await addDoc(postsCol, {
-      name: nameInput.value.trim(),
-      content: contentInput.value.trim(),
-      status: "unresolved",
-      createdAt: serverTimestamp(),
-      replies: []
-    });
-
-    nameInput.value = "";
-    contentInput.value = "";
-    loadPosts();
-  });
-
-  // 返信投稿処理（管理者モードなら isAdmin: true を記録）
-  window.submitReply = async (e, postId) => {
-    e.preventDefault();
-    const form = e.target;
-    const name = form.querySelector(".reply-name-input").value.trim();
-    const text = form.querySelector(".reply-text-input").value.trim();
-    const nowStr = new Date().toLocaleString("ja-JP", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-
-    const postRef = doc(db, "board_posts", postId);
-    await updateDoc(postRef, {
-      replies: arrayUnion({ name, text, date: nowStr, isAdmin: isAdmin })
-    });
-
-    loadPosts();
-  };
-
-
-  // 「未解決」⇔「解決済み」の切り替え処理
-  window.toggleStatus = async (postId, currentStatus) => {
-    const nextStatus = currentStatus === "resolved" ? "unresolved" : "resolved";
-    const postRef = doc(db, "board_posts", postId);
-    await updateDoc(postRef, { status: nextStatus });
-    loadPosts();
-  };
-
-  // 初回読み込み
-  loadPosts();
-</script>
+<div style="max-width: 800px; margin: 40px auto; padding: 0 20px; line-height: 1.8; white-space: pre-wrap; font-family: 'Sawarabi Gothic', 'Yu Gothic', serif !important; font-weight: 700;">@story7</div>
