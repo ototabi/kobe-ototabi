@@ -179,6 +179,23 @@
   margin-left: auto;
 }
 
+/* 管理人の返信枠 */
+.reply-admin {
+  background: #f0f7ff;
+  border-left: 3px solid #0066cc;
+}
+
+/* 「管理人」バッジ */
+.admin-badge {
+  background: #d93025;
+  color: #fff;
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-weight: bold;
+  margin-right: 4px;
+  vertical-align: middle;
+}
 
 <script type="module">
   const host = "www." + "gstatic" + ".com";
@@ -355,7 +372,7 @@
   };
 
   // ★2. 管理者モード用の合言葉（好きな英数字に変更してください）
-  const ADMIN_PASS = "5zn9x4";
+  const ADMIN_PASS = "secret123";
 
   // URLに ?admin=secret123 がついているか判定
   const urlParams = new URLSearchParams(window.location.search);
@@ -672,13 +689,15 @@
         ? data.createdAt.toDate().toLocaleString("ja-JP", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
         : "たった今";
 
-      // 返信リストのHTML生成
+      // 返信リストのHTML生成（管理人判定つき）
       const repliesHtml = (data.replies || []).map(r => `
-        <div class="reply-item">
+        <div class="reply-item ${r.isAdmin ? "reply-admin" : ""}">
+          ${r.isAdmin ? '<span class="admin-badge">管理人</span>' : ""}
           <strong>${escapeHtml(r.name)}</strong> <span class="post-date">${escapeHtml(r.date || "")}</span>
           <div style="margin-top:4px; white-space:pre-wrap;">${escapeHtml(r.text)}</div>
         </div>
       `).join("");
+
 
       // 管理者モードの時だけ表示する切り替えボタン
       const adminBtnHtml = isAdmin 
@@ -732,7 +751,7 @@
     loadPosts();
   });
 
-  // 返信投稿処理
+  // 返信投稿処理（管理者モードなら isAdmin: true を記録）
   window.submitReply = async (e, postId) => {
     e.preventDefault();
     const form = e.target;
@@ -742,11 +761,12 @@
 
     const postRef = doc(db, "board_posts", postId);
     await updateDoc(postRef, {
-      replies: arrayUnion({ name, text, date: nowStr })
+      replies: arrayUnion({ name, text, date: nowStr, isAdmin: isAdmin })
     });
 
     loadPosts();
   };
+
 
   // 「未解決」⇔「解決済み」の切り替え処理
   window.toggleStatus = async (postId, currentStatus) => {
