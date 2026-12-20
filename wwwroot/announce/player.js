@@ -1,19 +1,30 @@
 let currentTrain = null;
 let allSpots = [];
-let currentVolume = 5;
-let activeAudio = null;
-let isPlayingSequence = false;
-let isPaused = false;
 let currentStationData = null;
+let currentCardIndex = -1;
+let currentVolume = 5;
+let addedSpotsList = [];
+
 let currentQueue = [];
 let currentQueueIndex = 0;
+let isPlayingSequence = false;
+let isPaused = false;
+let activeAudio = null;
 let totalDurationSec = 0;
-let elapsedTimer = null;
 let elapsedSec = 0;
-let gapTimeout = null;
+let elapsedTimer = null;
 let autoStartTimeout = null;
-let addedSpotsList = [];
-let currentCardIndex = -1;
+
+let currentSpotData = null;
+let spotQueue = [];
+let spotQueueIndex = 0;
+let spotIsPlaying = false;
+let spotIsPaused = false;
+let spotIsLooping = false;
+let spotActiveAudio = null;
+let spotTotalSec = 0;
+let spotElapsedSec = 0;
+let spotElapsedTimer = null;
 
 async function initPlayerScreen() {
   try {
@@ -40,19 +51,16 @@ async function initPlayerScreen() {
   }
 }
 
-
-
 function renderTrainScreen(train) {
   const titleEl = document.querySelector('.train-title');
   if (titleEl) titleEl.textContent = train.name;
-
   const routeList = document.querySelector('.route-list');
   if (!routeList) return;
 
   routeList.innerHTML = '<div class="route-line"></div>';
   routeList.style.overflowY = 'auto';
 
-  const methodText = document.getElementById('btnMethod')?.textContent || '手動';
+  const methodText = document.getElementById('btnMethod')?.textContent.trim() || '自動';
   let lastStation = '';
   let broadcastCardCount = 0;
 
@@ -111,71 +119,133 @@ function renderTrainScreen(train) {
     }
   });
 
-  const routeLine = routeList.querySelector('.route-line');
-  if (routeLine) {
-    routeLine.style.height = routeList.scrollHeight + 'px';
-  }
+
+const routeLine = routeList.querySelector('.route-line');
+if (routeLine) routeLine.style.height = routeList.scrollHeight + 'px';
+updateBroadcastDividers();
 }
 
-function attachDemoCardEvents() {
-  document.querySelectorAll('.broadcast-row').forEach(card => {
-    card.addEventListener('click', () => {
-      const title = card.querySelector('.broadcast-title')?.textContent || 'サンプル放送';
-      const dummyStation = {
-        stationName: title,
-        timing: '',
-        parts: [{
-          type: 'voice',
-          ja: { text: 'ご案内いたします。この電車は、普通 嵯峨嵐山行きです。', audio: null },
-          en: { text: '', audio: null },
-          zh: { text: '', audio: null },
-          ko: { text: '', audio: null }
-        }]
-      };
-      openPlayScreenForStation(card, dummyStation);
-    });
-  });
+function toggleMethod(btn) {
+  const isManual = btn.textContent.trim() === '手動';
+  const nextText = isManual ? '自動' : '手動';
+  btn.textContent = nextText;
+  btn.style.background = isManual ? '#d91e1e' : '#5B00FF';
+  btn.style.borderColor = isManual ? '#ffffff' : '#ffffff';
+  document.querySelectorAll('.row-manual-text').forEach(el => { el.textContent = nextText; });
+}
+
+
+function toggleLang(btn) {
+  const isCurrentlyOn =
+    btn.classList.contains('selected') ||
+    btn.classList.contains('active') ||
+    btn.classList.contains('on') ||
+    btn.style.backgroundColor === 'rgb(217, 30, 30)';
+
+  const nextOn = !isCurrentlyOn;
+  btn.classList.toggle('selected', nextOn);
+  btn.classList.toggle('active', nextOn);
+  btn.classList.toggle('on', nextOn);
+
+  btn.style.setProperty('background-color', nextOn ? '#d91e1e' : '#787880', 'important');
+  btn.style.setProperty('border-color', '#ffffff', 'important');
+  btn.style.setProperty('color', '#ffffff', 'important');
 }
 
 function getActiveLanguages() {
-  const btns = document.querySelectorAll('.lang-group .btn-lang');
-  const map = ['ja', 'en', 'zh', 'ko'];
-  const active = [];
-  btns.forEach((btn, i) => {
-    if (btn.classList.contains('active') && map[i]) active.push(map[i]);
+  const langs = [];
+  document.querySelectorAll('.lang-group button').forEach(btn => {
+    const isOn =
+      btn.classList.contains('selected') ||
+      btn.classList.contains('active') ||
+      btn.classList.contains('on') ||
+      btn.style.backgroundColor === 'rgb(217, 30, 30)';
+    if (isOn) {
+      const t = btn.textContent.trim();
+      if (t === '日本語') langs.push('ja');
+      if (t === '英語') langs.push('en');
+      if (t === '中国語') langs.push('zh');
+      if (t === '韓国語') langs.push('ko');
+    }
   });
-  return active;
+  return langs.length > 0 ? langs : ['ja'];
 }
 
-function getAudioDuration(dataUrl) {
-  return new Promise((resolve) => {
-    if (!dataUrl) { resolve(0); return; }
-    const temp = new Audio(dataUrl);
-    temp.onloadedmetadata = () => resolve(isFinite(temp.duration) ? temp.duration : 0);
-    temp.onerror = () => resolve(0);
-  });
+
+function selectDoor(btn) {
+  btn.parentElement.querySelectorAll('.btn-door-opt').forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
 }
 
-function formatSec(sec) {
-  const s = Math.max(0, Math.round(sec));
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+let isTransferEnabled = false;
+
+function setTransfer(isOn) {
+  isTransferEnabled = Boolean(isOn);
+
+
+  const mainBtns = Array.from(document.querySelectorAll('.bottom-bar button, .transfer-group button'));
+  const mainOff = mainBtns.find(b => b.textContent.trim() === '無し');
+  const mainOn = mainBtns.find(b => b.textContent.trim() === '有り');
+  if (mainOff && mainOn) {
+    mainOff.style.setProperty('background-color', isTransferEnabled ? '#3f3f46' : '#f4f4f5', 'important');
+    mainOff.style.setProperty('color', isTransferEnabled ? '#d4d4d8' : '#18181b', 'important');
+    mainOn.style.setProperty('background-color', isTransferEnabled ? '#f4f4f5' : '#3f3f46', 'important');
+    mainOn.style.setProperty('color', isTransferEnabled ? '#18181b' : '#d4d4d8', 'important');
+  }
+
+
+    const playEls = Array.from(document.querySelectorAll('#playOverlay *')).filter(el => el.children.length === 0);
+    const pOff = playEls.find(el => el.textContent.trim() === '無し' && !el.closest('#playDoorRow'));
+    const pOn = playEls.find(el => el.textContent.trim() === '有り');
+    if (pOff && pOn) {
+      pOff.className = isTransferEnabled ? 'btn-play-tr off' : 'btn-play-tr on';
+      pOn.className = isTransferEnabled ? 'btn-play-tr on' : 'btn-play-tr off';
+      pOff.setAttribute('onclick', 'syncTransfer(false)');
+      pOn.setAttribute('onclick', 'syncTransfer(true)');
+      pOff.onclick = () => syncTransfer(false);
+      pOn.onclick = () => syncTransfer(true);
+    }
+  }
+
+
+
+function resolveSpotLangData(spot, lang, priorityOrder) {
+  if (!spot) return null;
+  if (spot.ranks) {
+    for (const r of priorityOrder) {
+      const d = spot.ranks[r]?.[lang];
+      if (d && d.audio) return { audio: d.audio, text: d.text || '' };
+    }
+    return null;
+  }
+  const legacy = spot[lang];
+  return (legacy && legacy.audio) ? { audio: legacy.audio, text: legacy.text || '' } : null;
+}
+
+function getPriorityOrderForStation(stationRank) {
+  if (stationRank === 'C') return ['C', 'S', 'B'];
+  if (stationRank === 'B') return ['B', 'C', 'S'];
+  return ['S', 'C', 'B'];
 }
 async function openPlayScreenForStation(cardEl, stationData) {
   stopPlaybackOnly();
   currentStationData = stationData;
   currentCardIndex = cardEl.dataset.cardIndex !== undefined ? Number(cardEl.dataset.cardIndex) : -1;
 
-openPlayScreenForStation
-  const titleText = `${stationData.stationName}${stationData.timing}`;
-  document.getElementById('playHeaderTitle').textContent = titleText;
+  document.querySelectorAll('.broadcast-row').forEach(r => r.classList.remove('tapped-cyan'));
+  cardEl.classList.add('tapped-cyan');
+  setTimeout(() => cardEl.classList.remove('tapped-cyan'), 150);
+
+  document.getElementById('playHeaderTitle').textContent = `${stationData.stationName}${stationData.timing}`;
+  document.getElementById('playVolumeText').textContent = `音量 : ${currentVolume}`;
 
   const selectedDoorBtn = cardEl.querySelector('.btn-door-opt.selected');
   const doorState = selectedDoorBtn ? selectedDoorBtn.textContent.trim() : '無し';
-  document.querySelectorAll('#playDoorRow .play-door-btn').forEach(b => {
-    b.classList.toggle('selected', b.textContent.trim() === doorState);
+  document.querySelectorAll('#playDoorRow .play-door-btn').forEach(btn => {
+    btn.classList.toggle('selected', btn.textContent.trim() === doorState);
   });
+
+
 
   const activeLangs = getActiveLanguages();
   document.querySelectorAll('#playLangBadges .play-lang-badge').forEach(badge => {
@@ -189,44 +259,34 @@ openPlayScreenForStation
     }
   });
 
-
   addedSpotsList = [];
   renderAddedSpotSlots();
-  ['miniJa', 'miniEn', 'miniZh', 'miniKo'].forEach(id => {
-    const mini = document.getElementById(id);
-    if (mini) mini.classList.remove('on');
-  });
+  ['miniJa', 'miniEn', 'miniZh', 'miniKo'].forEach(id => document.getElementById(id)?.classList.remove('on'));
 
   await buildQueueAndDuration(stationData, doorState, activeLangs);
-
-  setPlayButtonUI(false);
-
-  const overlay = document.getElementById('playOverlay');
-  overlay.classList.add('open');
+  document.getElementById('playOverlay')?.classList.add('open');
 
   setTimeout(() => {
     document.querySelectorAll('#playLangBadges .play-lang-badge.moving-active').forEach(badge => {
       badge.classList.remove('moving-active');
       badge.classList.add('settled-active');
     });
-
-    const isAuto = document.getElementById('btnMethod')?.textContent.trim() === '自動';
-    if (isAuto) {
-      autoStartTimeout = setTimeout(() => {
-        startOrResumeSequence();
-      }, 500);
+    if (document.getElementById('btnMethod')?.textContent.trim() === '自動') {
+      autoStartTimeout = setTimeout(() => startOrResumeSequence(), 500);
     }
-  }, 420);
+  }, 850);
 }
 
 async function buildQueueAndDuration(stationData, doorState, activeLangs) {
   currentQueue = [];
   const langLabelMap = { ja: '日：', en: '英：', zh: '中：', ko: '韓：' };
-  const isTransferOn = document.getElementById('playTrOn')?.classList.contains('on');
+    const isTransferOn = isTransferEnabled;
+
+  const priorityOrder = getPriorityOrderForStation(stationData.rank || 'S');
 
   let targetExitSpot = null;
   if (doorState === '右扉開' || doorState === '左扉開') {
-    const exactName = `${doorState}案内`; 
+    const exactName = `${doorState}案内`;
     targetExitSpot = allSpots.find(s =>
       (s.name === exactName || s.name.includes(doorState)) &&
       (s.targetTrainIds.includes('ALL') || s.targetTrainIds.includes(String(currentTrain?.id)))
@@ -238,61 +298,38 @@ async function buildQueueAndDuration(stationData, doorState, activeLangs) {
       if (part.type === 'voice') {
         const audio = part[lang]?.audio || null;
         const text = part[lang]?.text || '';
-        if (audio) {
-          currentQueue.push({
-            audio: audio,
-            displayText: text ? `${langLabelMap[lang]}${text}` : ''
-          });
-        }
+        if (audio) currentQueue.push({ audio, displayText: text ? `${langLabelMap[lang]}${text}` : '' });
       } else if (part.type === 'transfer' && isTransferOn) {
         const audio = part[lang]?.audio || null;
         const text = part[lang]?.text || '';
-        if (audio) {
-          currentQueue.push({
-            audio: audio,
-            displayText: text ? `${langLabelMap[lang]}${text}` : ''
-          });
-        }
+        if (audio) currentQueue.push({ audio, displayText: text ? `${langLabelMap[lang]}${text}` : '' });
       } else if (part.type === 'exit' && targetExitSpot) {
-        const audio = targetExitSpot[lang]?.audio || null;
-        const text = targetExitSpot[lang]?.text || '';
-        if (audio) {
-          currentQueue.push({
-            audio: audio,
-            displayText: text ? `${langLabelMap[lang]}${text}` : ''
-          });
+        const resolved = resolveSpotLangData(targetExitSpot, lang, priorityOrder);
+        if (resolved && resolved.audio) {
+          currentQueue.push({ audio: resolved.audio, displayText: resolved.text ? `${langLabelMap[lang]}${resolved.text}` : '' });
         }
       }
     });
   });
 
-
-  const spotLangs = getActiveSpotLanguages();
-  if (addedSpotsList.length > 0 && spotLangs.length > 0) {
-    spotLangs.forEach(lang => {
+    const spotLangs = getActiveSpotLanguages();
+    if (addedSpotsList.length > 0 && spotLangs.length > 0) {
       addedSpotsList.forEach(spot => {
-        const audio = spot[lang]?.audio || null;
-        const text = spot[lang]?.text || '';
-        if (audio) {
-          currentQueue.push({
-            audio: audio,
-            displayText: text ? `${langLabelMap[lang]}${text}` : ''
-          });
-        }
+        spotLangs.forEach(lang => {
+          const resolved = resolveSpotLangData(spot, lang, priorityOrder);
+          if (resolved && resolved.audio) {
+            currentQueue.push({ audio: resolved.audio, displayText: resolved.text ? `${langLabelMap[lang]}${resolved.text}` : '' });
+          }
+        });
       });
-    });
-  }
-
+    }
 
   const box = document.getElementById('playScriptBox');
   if (box) box.textContent = '';
 
-
   let sumAudioSec = 0;
   for (const item of currentQueue) {
-    if (item.audio) {
-      sumAudioSec += await getAudioDuration(item.audio);
-    }
+    if (item.audio) sumAudioSec += await getAudioDuration(item.audio);
   }
   totalDurationSec = Math.round(sumAudioSec);
   elapsedSec = 0;
@@ -300,174 +337,203 @@ async function buildQueueAndDuration(stationData, doorState, activeLangs) {
   document.getElementById('timeCounter').textContent = `00:00 / ${formatSec(totalDurationSec)}`;
 }
 
-function playQueueStep() {
-  if (!isPlayingSequence || isPaused) return;
-
-  if (currentQueueIndex >= currentQueue.length) {
-    document.getElementById('timeCounter').textContent = `${formatSec(totalDurationSec)} / ${formatSec(totalDurationSec)}`;
-    setTimeout(() => {
-      stopAndClosePlayOverlay(true);
-    }, 300);
-    return;
-  }
-
-  const item = currentQueue[currentQueueIndex];
-  if (!item.audio) {
-    currentQueueIndex++;
-    playQueueStep();
-    return;
-  }
-
-
-  showSingleScript(currentQueueIndex);
-
-  const audio = new Audio(item.audio);
-  audio.volume = currentVolume / 10;
-  activeAudio = audio;
-
-  audio.onended = () => {
-    activeAudio = null;
-    currentQueueIndex++;
-    playQueueStep();
-  };
-
-  audio.onerror = () => {
-    activeAudio = null;
-    currentQueueIndex++;
-    playQueueStep();
-  };
-
-  audio.play().catch(() => {});
+function getAudioDuration(dataUrl) {
+  return new Promise(resolve => {
+    const temp = new Audio();
+    temp.preload = 'metadata';
+    temp.onloadedmetadata = () => resolve(isFinite(temp.duration) ? temp.duration : 0);
+    temp.onerror = () => resolve(0);
+    temp.src = dataUrl;
+  });
 }
 
-async function selectPlayDoor(btn) {
-  document.querySelectorAll('#playDoorRow .play-door-btn').forEach(b => b.classList.remove('selected'));
-  btn.classList.add('selected');
-  await rebuildWithAddedSpotsIfIdle();
+function formatSec(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
-
-function showSingleScript(index) {
+function showSingleScript(idx) {
   const box = document.getElementById('playScriptBox');
-  if (!box) return;
-
-  if (currentQueue.length === 0) {
-    box.textContent = '（放送文面が未登録です）';
-    return;
-  }
-
-  const target = currentQueue[index] || currentQueue[0];
-  box.textContent = target.displayText || '';
+  if (box) box.textContent = currentQueue[idx]?.displayText || '';
 }
 
-function playQueueStep() {
-  if (!isPlayingSequence || isPaused) return;
+const PAUSE_BARS_HTML = '<span style="display:inline-flex; gap:6px; align-items:center; justify-content:center; height:28px;"><span style="width:6px; height:24px; background:#1d4ed8; border-radius:1px;"></span><span style="width:6px; height:24px; background:#1d4ed8; border-radius:1px;"></span></span>';
 
-  if (currentQueueIndex >= currentQueue.length) {
-    document.getElementById('timeCounter').textContent = `${formatSec(totalDurationSec)} / ${formatSec(totalDurationSec)}`;
-    setTimeout(() => {
-      stopAndClosePlayOverlay(true);
-    }, 300);
-    return;
-  }
-
-  const item = currentQueue[currentQueueIndex];
-
-  showSingleScript(currentQueueIndex);
-
-  if (!item.audio) {
-
-    currentQueueIndex++;
-    if (currentQueueIndex < currentQueue.length && isPlayingSequence && !isPaused) {
-      gapTimeout = setTimeout(() => {
-        playQueueStep();
-      }, 1000);
-    } else {
-      playQueueStep();
-    }
-    return;
-  }
-
-  if (!item.audio) {
-
-    currentQueueIndex++;
-    playQueueStep();
-    return;
-  }
-
-  const audio = new Audio(item.audio);
-  audio.volume = currentVolume / 10;
-  activeAudio = audio;
-
-  audio.onended = () => {
-    activeAudio = null;
-    currentQueueIndex++;
-    playQueueStep();
-  };
-
-  audio.play().catch(() => {});
-}
-
-function stopPlaybackOnly() {
-  isPlayingSequence = false;
-  isPaused = false;
-  clearTimeout(autoStartTimeout);
-  clearTimeout(gapTimeout);
-  clearInterval(elapsedTimer);
-  if (activeAudio) {
-    activeAudio.pause();
-    activeAudio = null;
-  }
-  setPlayButtonUI(false);
-}
 function setPlayButtonUI(playing) {
   const icon = document.getElementById('ppIcon');
   const label = document.getElementById('ppLabel');
   if (playing) {
-    icon.textContent = '⏸';
-    icon.style.transform = 'scaleY(1.4)';
+    icon.innerHTML = PAUSE_BARS_HTML;
+    icon.style.transform = 'none';
     label.textContent = '一時停止';
   } else {
     icon.textContent = '▶';
-    icon.style.transform = 'scaleY(1)';
+    icon.style.transform = 'none';
     label.textContent = '再生';
   }
 }
 
+let gaplessCtx = null;
+let gaplessGainNode = null;
+let gaplessSources = [];
+let gaplessTextTimers = [];
+
+function dataUrlToArrayBuffer(dataUrl) {
+  const base64 = dataUrl.split(',')[1];
+  const binary = atob(base64);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
 function togglePlayPause() {
-  if (isPlayingSequence && !isPaused) {
+  if (currentQueue.length === 0) return;
+  if (!isPlayingSequence) {
+    startOrResumeSequence();
+  } else if (!isPaused) {
     isPaused = true;
-    if (activeAudio) activeAudio.pause();
-    clearTimeout(gapTimeout);
+    if (gaplessGainNode && gaplessCtx) {
+      gaplessGainNode.gain.setValueAtTime(0, gaplessCtx.currentTime);
+    }
+    if (gaplessCtx && gaplessCtx.state === 'running') {
+      setTimeout(() => {
+        if (isPaused && gaplessCtx) gaplessCtx.suspend();
+      }, 20);
+    }
     clearInterval(elapsedTimer);
     setPlayButtonUI(false);
   } else {
-    startOrResumeSequence();
-  }
-}
-
-function startOrResumeSequence() {
-  if (currentQueue.length === 0) return;
-
-  if (isPaused) {
     isPaused = false;
     setPlayButtonUI(true);
     startElapsedTimer();
-    if (activeAudio) {
-      activeAudio.play().catch(() => {});
-    } else {
-      playQueueStep();
+    if (gaplessCtx && gaplessCtx.state === 'suspended') {
+      gaplessCtx.resume().then(() => {
+        if (gaplessGainNode && gaplessCtx) {
+          gaplessGainNode.gain.setValueAtTime(currentVolume / 10, gaplessCtx.currentTime);
+        }
+      });
     }
+  }
+}
+
+
+let gaplessBaseSources = [];
+let gaplessSpotSources = [];
+let gaplessTimeline = [];
+let gaplessScriptSyncTimer = null;
+let gaplessBaseEndTime = 0;
+let gaplessBasePartCount = 0;
+
+function attachFinalOnEnded() {
+  const allSources = [...gaplessBaseSources, ...gaplessSpotSources];
+  allSources.forEach((src, idx) => {
+    if (idx === allSources.length - 1) {
+      src.onended = () => {
+        if (!isPlayingSequence) return;
+        document.getElementById('timeCounter').textContent = `${formatSec(totalDurationSec)} / ${formatSec(totalDurationSec)}`;
+        setTimeout(() => stopAndClosePlayOverlay(true), 250);
+      };
+    } else {
+      src.onended = null;
+    }
+  });
+}
+
+function startScriptSyncLoop() {
+  clearInterval(gaplessScriptSyncTimer);
+  gaplessScriptSyncTimer = setInterval(() => {
+    if (!isPlayingSequence || isPaused || !gaplessCtx) return;
+    const now = gaplessCtx.currentTime;
+    const currentItem = gaplessTimeline.find(t => now >= t.startTime && now < t.endTime);
+    if (currentItem) {
+      showSingleScript(currentItem.index);
+    }
+  }, 100);
+}
+
+async function startOrResumeSequence() {
+  if (currentQueue.length === 0) return;
+
+  if (isPlayingSequence && isPaused && gaplessCtx) {
+    isPaused = false;
+    setPlayButtonUI(true);
+    startElapsedTimer();
+    startScriptSyncLoop();
+    gaplessCtx.resume().then(() => {
+      if (gaplessGainNode && gaplessCtx) {
+        gaplessGainNode.gain.setValueAtTime(currentVolume / 10, gaplessCtx.currentTime);
+      }
+    });
     return;
   }
 
+  stopPlaybackOnly();
   isPlayingSequence = true;
   isPaused = false;
-  currentQueueIndex = 0;
-  elapsedSec = 0;
   setPlayButtonUI(true);
+
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  gaplessCtx = new AudioCtx();
+  if (gaplessCtx.state === 'suspended') await gaplessCtx.resume();
+
+  gaplessGainNode = gaplessCtx.createGain();
+  gaplessGainNode.gain.setValueAtTime(currentVolume / 10, gaplessCtx.currentTime);
+  gaplessGainNode.connect(gaplessCtx.destination);
+
+  const spotLangCount = getActiveSpotLanguages().length;
+  const addedAudioCount = addedSpotsList.length * spotLangCount;
+  gaplessBasePartCount = Math.max(0, currentQueue.length - addedAudioCount);
+
+  const decodedItems = [];
+  for (let i = 0; i < currentQueue.length; i++) {
+    const item = currentQueue[i];
+    if (!item.audio) continue;
+    try {
+      const arrayBuf = dataUrlToArrayBuffer(item.audio);
+      const audioBuf = await gaplessCtx.decodeAudioData(arrayBuf);
+      decodedItems.push({ index: i, buffer: audioBuf, isSpot: i >= gaplessBasePartCount });
+    } catch (e) {}
+  }
+
+  if (!isPlayingSequence || decodedItems.length === 0) {
+    stopAndClosePlayOverlay(true);
+    return;
+  }
+
+  let scheduleTime = gaplessCtx.currentTime + 0.02;
+  gaplessBaseEndTime = scheduleTime;
+  gaplessTimeline = [];
+
+  decodedItems.forEach((entry) => {
+    const src = gaplessCtx.createBufferSource();
+    src.buffer = entry.buffer;
+    src.connect(gaplessGainNode);
+    src.start(scheduleTime);
+
+    const endTime = scheduleTime + entry.buffer.duration;
+    gaplessTimeline.push({
+      startTime: scheduleTime,
+      endTime: endTime,
+      index: entry.index,
+      isSpot: entry.isSpot
+    });
+
+    if (entry.isSpot) {
+      gaplessSpotSources.push(src);
+    } else {
+      gaplessBaseSources.push(src);
+      gaplessBaseEndTime = endTime;
+    }
+
+    scheduleTime = endTime;
+  });
+
+  attachFinalOnEnded();
   startElapsedTimer();
-  playQueueStep();
+  startScriptSyncLoop();
 }
 
 function startElapsedTimer() {
@@ -479,75 +545,99 @@ function startElapsedTimer() {
     document.getElementById('timeCounter').textContent = `${formatSec(elapsedSec)} / ${formatSec(totalDurationSec)}`;
   }, 1000);
 }
-function stopAndClosePlayOverlay(isCompleted = false) {
-  stopPlaybackOnly();
-  const overlay = document.getElementById('playOverlay');
-  overlay.classList.remove('open');
-  document.querySelectorAll('.broadcast-row').forEach(r => r.classList.remove('tapped-cyan'));
 
-  if (isCompleted && currentCardIndex >= 0) {
-    advanceToNextBroadcastCard(currentCardIndex);
+function stopPlaybackOnly() {
+  clearTimeout(autoStartTimeout);
+  clearInterval(elapsedTimer);
+  clearInterval(gaplessScriptSyncTimer);
+  gaplessTimeline = [];
+
+  [...gaplessBaseSources, ...gaplessSpotSources, ...gaplessSources].forEach(src => {
+    try { src.onended = null; src.stop(); src.disconnect(); } catch (e) {}
+  });
+  gaplessBaseSources = [];
+  gaplessSpotSources = [];
+  gaplessSources = [];
+
+  if (gaplessCtx) {
+    try { gaplessCtx.close(); } catch (e) {}
+    gaplessCtx = null;
+    gaplessGainNode = null;
   }
+
+  isPlayingSequence = false;
+  isPaused = false;
+  if (activeAudio) { activeAudio.pause(); activeAudio = null; }
+  setPlayButtonUI(false);
 }
 
+function stopAndClosePlayOverlay(isCompleted = false) {
+  stopPlaybackOnly();
+  document.getElementById('playOverlay')?.classList.remove('open');
+  document.querySelectorAll('.broadcast-row').forEach(r => r.classList.remove('tapped-cyan'));
+  if (isCompleted && currentCardIndex >= 0) advanceToNextBroadcastCard(currentCardIndex);
+}
 function advanceToNextBroadcastCard(finishedIdx) {
   const cards = Array.from(document.querySelectorAll('.route-list .broadcast-row'));
   const nextIdx = finishedIdx + 1;
-
   cards.forEach((card, idx) => {
     card.classList.remove('row-red-bright', 'row-orange-bright', 'row-pink-muted', 'row-done-grey');
-    if (idx <= finishedIdx) {
-
-      card.classList.add('row-done-grey');
-    } else if (idx === nextIdx) {
-
-      card.classList.add('row-red-bright');
-    } else {
-
-      card.classList.add(card.dataset.defaultColor || 'row-pink-muted');
-    }
+    if (idx <= finishedIdx) card.classList.add('row-done-grey');
+    else if (idx === nextIdx) card.classList.add('row-red-bright');
+    else card.classList.add(card.dataset.defaultColor || 'row-pink-muted');
   });
-
 
   const isAuto = document.getElementById('btnMethod')?.textContent.trim() === '自動';
   const nextCard = cards[nextIdx];
   if (isAuto && nextCard) {
     const routeList = document.querySelector('.route-list');
     if (!routeList) return;
-
     let targetTopEl = nextCard;
     if (nextCard.dataset.timing !== '到着前') {
       const stHeader = routeList.querySelector(`.station-row[data-station-name="${nextCard.dataset.stationName}"]`);
       if (stHeader) targetTopEl = stHeader;
     }
+      const maxScrollTop = Math.max(0, routeList.scrollHeight - routeList.clientHeight);
+      const targetScrollTop = Math.min(targetTopEl.offsetTop + 2, maxScrollTop);
+      setTimeout(() => smoothPushScroll(routeList, targetScrollTop, 650), 1550);
 
-
-    const maxScrollTop = Math.max(0, routeList.scrollHeight - routeList.clientHeight);
-    const targetScrollTop = Math.min(targetTopEl.offsetTop, maxScrollTop);
-
-    setTimeout(() => {
-      smoothPushScroll(routeList, targetScrollTop, 650);
-    }, 1550); 
-    
   }
+
+updateBroadcastDividers();
 }
 
+function updateBroadcastDividers() {
+const cards = Array.from(document.querySelectorAll('.route-list .broadcast-row'));
+
+
+  const getColorClass = (el) => {
+    if (el.classList.contains('row-red-bright')) return 'red';
+    if (el.classList.contains('row-orange-bright')) return 'orange';
+    if (el.classList.contains('row-done-grey')) return 'grey';
+    return 'pink';
+  };
+
+  cards.forEach((card) => {
+    const prev = card.previousElementSibling;
+
+    if (prev && prev.classList.contains('broadcast-row') && getColorClass(prev) === getColorClass(card)) {
+      card.style.borderTop = '1px solid #ffffff';
+    } else {
+      card.style.borderTop = 'none';
+    }
+  });
+}
 
 function smoothPushScroll(container, targetTop, duration) {
   const startTop = container.scrollTop;
   const distance = targetTop - startTop;
-  if (Math.abs(distance) < 2) return; 
-
-  
+  if (Math.abs(distance) < 2) return;
   const startTime = performance.now();
   function step(now) {
-    const elapsed = now - startTime;
-    const progress = Math.min(elapsed / duration, 1);
+    const progress = Math.min((now - startTime) / duration, 1);
     const ease = 1 - Math.pow(1 - progress, 3);
     container.scrollTop = startTop + distance * ease;
-    if (progress < 1) {
-      requestAnimationFrame(step);
-    }
+    if (progress < 1) requestAnimationFrame(step);
   }
   requestAnimationFrame(step);
 }
@@ -555,66 +645,35 @@ function smoothPushScroll(container, targetTop, duration) {
 async function selectPlayDoor(btn) {
   document.querySelectorAll('#playDoorRow .play-door-btn').forEach(b => b.classList.remove('selected'));
   btn.classList.add('selected');
-
-  if (!isPlayingSequence && currentStationData) {
-    const doorState = btn.textContent.trim();
-    const activeLangs = getActiveLanguages();
-    await buildQueueAndDuration(currentStationData, doorState, activeLangs);
-  }
-}
-
-async function syncTransfer(isOn) {
-  setTransfer(isOn);
-  const pOff = document.getElementById('playTrOff');
-  const pOn = document.getElementById('playTrOn');
-  if (pOff && pOn) {
-    pOff.className = isOn ? 'btn-play-tr off' : 'btn-play-tr on';
-    pOn.className = isOn ? 'btn-play-tr on' : 'btn-play-tr off';
-  }
   await rebuildWithAddedSpotsIfIdle();
 }
 
-function setupBottomControls() {
-  const btnTopLeft = document.querySelector('.btn-top-left');
-  if (btnTopLeft) btnTopLeft.onclick = () => { location.href = 'select.html'; };
+async function syncTransfer(isOn) {
+  isTransferEnabled = Boolean(isOn);
 
-  const btnEnd = document.querySelector('.btn-end');
-  if (btnEnd) btnEnd.onclick = () => { location.href = 'select.html'; };
 
-  const btnSpot = document.querySelector('.btn-spot');
-  if (btnSpot) btnSpot.onclick = () => openSpotModal();
-
-  const btnSettings = document.querySelector('.btn-settings');
-  if (btnSettings) btnSettings.onclick = () => openVolumeModal();
-}
-
-function toggleLang(btn) {
-  btn.classList.toggle('active');
-  btn.classList.toggle('inactive');
-}
-
-function toggleMethod(btn) {
-  const isManual = btn.textContent === '手動';
-  const nextText = isManual ? '自動' : '手動';
-  btn.textContent = nextText;
-  btn.style.backgroundColor = isManual ? '#d91e1e' : '#5c11c4';
-  btn.style.borderColor = isManual ? '#ff9999' : '#d4b8ff';
-  document.querySelectorAll('.row-manual-text').forEach(el => { el.textContent = nextText; });
-}
-
-function selectDoor(btn) {
-  const group = btn.parentElement;
-  group.querySelectorAll('.btn-door-opt').forEach(b => b.classList.remove('selected'));
-  btn.classList.add('selected');
-}
-
-function setTransfer(isOn) {
-  const offBtn = document.getElementById('trOff');
-  const onBtn = document.getElementById('trOn');
-  if (offBtn && onBtn) {
-    onBtn.className = isOn ? 'btn-transfer on' : 'btn-transfer off';
-    offBtn.className = isOn ? 'btn-transfer off' : 'btn-transfer on';
+  const mainBtns = Array.from(document.querySelectorAll('.bottom-bar button, .transfer-group button'));
+  const mainOff = mainBtns.find(b => b.textContent.trim() === '無し');
+  const mainOn = mainBtns.find(b => b.textContent.trim() === '有り');
+  if (mainOff && mainOn) {
+    mainOff.style.setProperty('background-color', isTransferEnabled ? '#3f3f46' : '#f4f4f5', 'important');
+    mainOff.style.setProperty('color', isTransferEnabled ? '#d4d4d8' : '#18181b', 'important');
+    mainOn.style.setProperty('background-color', isTransferEnabled ? '#f4f4f5' : '#3f3f46', 'important');
+    mainOn.style.setProperty('color', isTransferEnabled ? '#18181b' : '#d4d4d8', 'important');
   }
+
+
+  const pOff = document.getElementById('playTrOff');
+  const pOn = document.getElementById('playTrOn');
+    if (pOff && pOn) {
+      pOff.style.setProperty('background-color', isTransferEnabled ? 'transparent' : '#d91e1e', 'important');
+      pOff.style.setProperty('color', isTransferEnabled ? '#52525b' : '#ffffff', 'important');
+      pOn.style.setProperty('background-color', isTransferEnabled ? '#d91e1e' : 'transparent', 'important');
+      pOn.style.setProperty('color', isTransferEnabled ? '#ffffff' : '#52525b', 'important');
+    }
+
+
+  await rebuildWithAddedSpotsIfIdle();
 }
 
 function toggleSpotLang(el) {
@@ -626,9 +685,7 @@ function getActiveSpotLanguages() {
   const active = [];
   ['miniJa', 'miniEn', 'miniZh', 'miniKo'].forEach(id => {
     const el = document.getElementById(id);
-    if (el && el.classList.contains('on')) {
-      active.push(el.dataset.lang);
-    }
+    if (el && el.classList.contains('on')) active.push(el.dataset.lang);
   });
   return active;
 }
@@ -639,10 +696,7 @@ function renderAddedSpotSlots() {
     const spot = addedSpotsList[idx];
     if (spot) {
       row.style.cssText = 'height:34px; background:#fff; border-bottom:1px solid #ebebeb; display:flex; align-items:center; justify-content:space-between; padding:0 10px; font-size:13px; font-weight:bold; color:#333;';
-      row.innerHTML = `
-        <span>${spot.name}</span>
-        <button type="button" onclick="removeAddedSpot(${idx})" style="background:#fee2e2; color:#dc2626; border:1px solid #fca5a5; border-radius:3px; padding:1px 6px; font-size:11px; cursor:pointer;">削除</button>
-      `;
+      row.innerHTML = `<span>${spot.name}</span><button type="button" onclick="removeAddedSpot(${idx})" style="background:#fee2e2; color:#dc2626; border:1px solid #fca5a5; border-radius:3px; padding:1px 6px; font-size:11px; cursor:pointer;">削除</button>`;
     } else {
       row.style.cssText = 'height:34px; background:#fff; border-bottom:1px solid #ebebeb;';
       row.innerHTML = '';
@@ -654,69 +708,142 @@ function removeAddedSpot(index) {
   addedSpotsList.splice(index, 1);
   renderAddedSpotSlots();
   if (addedSpotsList.length === 0) {
-    ['miniJa', 'miniEn', 'miniZh', 'miniKo'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.classList.remove('on');
-    });
+    ['miniJa', 'miniEn', 'miniZh', 'miniKo'].forEach(id => document.getElementById(id)?.classList.remove('on'));
   }
   rebuildWithAddedSpotsIfIdle();
 }
 
 async function rebuildWithAddedSpotsIfIdle() {
-  if (!isPlayingSequence && currentStationData) {
+    if (!currentStationData) return;
     const selectedDoorBtn = document.querySelector('#playDoorRow .play-door-btn.selected');
     const doorState = selectedDoorBtn ? selectedDoorBtn.textContent.trim() : '無し';
-    await buildQueueAndDuration(currentStationData, doorState, getActiveLanguages());
-  }
+    const activeLangs = getActiveLanguages();
+    
+    if (!isPlayingSequence) {
+        await buildQueueAndDuration(currentStationData, doorState, activeLangs);
+        return;
+    }
+    const prevBaseCount = gaplessBasePartCount;
+    await buildQueueAndDurationKeepTime(currentStationData, doorState, activeLangs);
+    if (gaplessCtx) {
+        gaplessTimeline = gaplessTimeline.filter(t => !t.isSpot);
+        gaplessSpotSources.forEach(src => {
+            try { src.onended = null; src.stop(); src.disconnect(); } catch (e) {}
+        });
+        gaplessSpotSources = [];
+        
+        const spotEntries = [];
+        for (let i = prevBaseCount; i < currentQueue.length; i++) {
+            const item = currentQueue[i];
+            if (!item.audio) continue;
+            try {
+                const arrayBuf = dataUrlToArrayBuffer(item.audio);
+                const audioBuf = await gaplessCtx.decodeAudioData(arrayBuf);
+                spotEntries.push({ index: i, buffer: audioBuf });
+            } catch (e) {}
+        }
+        
+        let spotScheduleTime = Math.max(gaplessBaseEndTime, gaplessCtx.currentTime + 0.02);
+        
+        spotEntries.forEach((entry) => {
+            const src = gaplessCtx.createBufferSource();
+            src.buffer = entry.buffer;
+            src.connect(gaplessGainNode);
+            src.start(spotScheduleTime);
+            gaplessSpotSources.push(src);
+            
+            const endTime = spotScheduleTime + entry.buffer.duration;
+            gaplessTimeline.push({
+                startTime: spotScheduleTime,
+                endTime: endTime,
+                index: entry.index,
+                isSpot: true
+            });
+            
+            spotScheduleTime = endTime;
+        });
+        
+        attachFinalOnEnded();
+    }
+}
+async function buildQueueAndDurationKeepTime(stationData, doorState, activeLangs) {
+  const savedElapsed = elapsedSec;
+  await buildQueueAndDuration(stationData, doorState, activeLangs);
+  elapsedSec = Math.min(savedElapsed, totalDurationSec);
+  document.getElementById('timeCounter').textContent = `${formatSec(elapsedSec)} / ${formatSec(totalDurationSec)}`;
 }
 
-let currentSpotData = null;
-let spotQueue = [];
-let spotQueueIndex = 0;
-let spotIsPlaying = false;
-let spotIsPaused = false;
-let spotIsLooping = false;
-let spotActiveAudio = null;
-let spotTotalSec = 0;
-let spotElapsedSec = 0;
-let spotElapsedTimer = null;
+function openVolumeModal() {
+  const existing = document.getElementById('volModalOverlay');
+  if (existing) existing.remove();
+
+  const overlay = document.createElement('div');
+  overlay.id = 'volModalOverlay';
+  overlay.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.75); display:flex; justify-content:center; align-items:center; z-index:999;';
+
+  const box = document.createElement('div');
+  box.style.cssText = 'width:380px; background:#26272b; border:2px solid #9ca3af; border-radius:8px; padding:22px; color:#fff; text-align:center;';
+  box.innerHTML = `
+    <div style="font-size:18px; font-weight:bold; margin-bottom:20px;">放送音量設定（0 〜 10）</div>
+    <div style="display:flex; align-items:center; justify-content:center; gap:24px; margin-bottom:22px;">
+      <button type="button" id="btnVolMinus" style="width:64px; height:64px; border-radius:8px; border:none; background:#3f3f46; color:#fff; font-size:32px; font-weight:bold; cursor:pointer;">−</button>
+      <div id="volModalNum" style="font-size:40px; font-weight:bold; min-width:60px;">${currentVolume}</div>
+      <button type="button" id="btnVolPlus" style="width:64px; height:64px; border-radius:8px; border:none; background:#2563eb; color:#fff; font-size:32px; font-weight:bold; cursor:pointer;">＋</button>
+    </div>
+    <button type="button" id="closeVolBtn" style="width:100%; height:44px; background:#4b5563; color:#fff; border:none; border-radius:6px; font-size:16px; font-weight:bold; cursor:pointer;">閉じる</button>
+  `;
+
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+
+  const updateVolDisplay = () => {
+    document.getElementById('volModalNum').textContent = String(currentVolume);
+    if (activeAudio) activeAudio.volume = currentVolume / 10;
+    if (spotActiveAudio) spotActiveAudio.volume = currentVolume / 10;
+    document.querySelectorAll('.volume-text, #playVolumeText, #spotPlayVolumeText').forEach(el => {
+      el.textContent = `音量 : ${currentVolume}`;
+    });
+  };
+
+  box.querySelector('#btnVolMinus').onclick = () => {
+    if (currentVolume > 0) { currentVolume--; updateVolDisplay(); }
+  };
+  box.querySelector('#btnVolPlus').onclick = () => {
+    if (currentVolume < 10) { currentVolume++; updateVolDisplay(); }
+  };
+  box.querySelector('#closeVolBtn').onclick = () => overlay.remove();
+}
+
 
 function openSpotModal() {
   const existing = document.getElementById('spotModalOverlay');
   if (existing) existing.remove();
-
   const overlay = document.createElement('div');
   overlay.id = 'spotModalOverlay';
   overlay.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.75); display:flex; justify-content:center; align-items:center; z-index:999;';
-
   const box = document.createElement('div');
   box.style.cssText = 'width:540px; max-height:680px; background:#26272b; border:2px solid #ff269e; border-radius:8px; display:flex; flex-direction:column; overflow:hidden; color:#fff;';
-
   const header = document.createElement('div');
   header.style.cssText = 'padding:12px 16px; background:#1c1d21; display:flex; justify-content:space-between; align-items:center; font-weight:bold;';
   header.innerHTML = '<span>スポット放送選択</span><button id="closeSpotBtn" style="background:#4b5563; color:#fff; border:none; padding:6px 14px; border-radius:4px; cursor:pointer;">閉じる</button>';
-
   const tabs = document.createElement('div');
   tabs.style.cssText = 'display:grid; grid-template-columns:repeat(4,1fr); gap:4px; padding:8px; background:#1e1e1e;';
   const categories = ['列車案内', '接続案内等', '到着・発車', '啓発放送等'];
   let activeCat = categories[0];
-
   const listArea = document.createElement('div');
   listArea.style.cssText = 'padding:12px; display:flex; flex-direction:column; gap:8px; overflow-y:auto; min-height:240px;';
-
   const isPlayOverlayOpen = document.getElementById('playOverlay')?.classList.contains('open');
 
-  function renderSpotButtons() {
-    listArea.innerHTML = '';
-    const filtered = allSpots.filter(s =>
-      s.category === activeCat &&
-      (s.targetTrainIds.includes('ALL') || s.targetTrainIds.includes(String(currentTrain?.id)))
-    );
+    function renderSpotButtons() {
+      listArea.innerHTML = '';
+      const filtered = allSpots
+        .filter(s => s.category === activeCat && (s.targetTrainIds.includes('ALL') || s.targetTrainIds.includes(String(currentTrain?.id))))
+        .sort((a, b) => (a.order ?? a.id ?? 0) - (b.order ?? b.id ?? 0));
 
-    if (filtered.length === 0) {
-      listArea.innerHTML = '<div style="color:#9ca3af; text-align:center; padding:40px 0;">このカテゴリーにスポット放送がありません</div>';
-      return;
-    }
+      if (filtered.length === 0) {
+        listArea.innerHTML = '<div style="color:#9ca3af; text-align:center; padding:40px 0;">このカテゴリーにスポット放送がありません</div>';
+        return;
+      }
 
     filtered.forEach(spot => {
       const btn = document.createElement('button');
@@ -724,15 +851,11 @@ function openSpotModal() {
       btn.style.cssText = 'height:46px; background:#be185d; border:1px solid #f9a8d4; border-radius:5px; color:#fff; font-size:15px; font-weight:bold; cursor:pointer; text-align:left; padding:0 14px;';
       btn.onclick = async () => {
         if (isPlayOverlayOpen) {
-          if (addedSpotsList.length >= 2) {
-            alert('追加できるスポット放送は2件までです。');
-            return;
-          }
-          const isFirstAddition = addedSpotsList.length === 0;
+          if (addedSpotsList.length >= 2) { alert('追加できるスポット放送は2件までです。'); return; }
+          const isFirst = addedSpotsList.length === 0;
           addedSpotsList.push(spot);
           renderAddedSpotSlots();
-
-          if (isFirstAddition) {
+          if (isFirst) {
             document.getElementById('miniJa')?.classList.add('on');
             document.getElementById('miniEn')?.classList.add('on');
           }
@@ -761,12 +884,8 @@ function openSpotModal() {
     tabs.appendChild(tBtn);
   });
 
-  box.appendChild(header);
-  box.appendChild(tabs);
-  box.appendChild(listArea);
-  overlay.appendChild(box);
-  document.body.appendChild(overlay);
-
+  box.appendChild(header); box.appendChild(tabs); box.appendChild(listArea);
+  overlay.appendChild(box); document.body.appendChild(overlay);
   document.getElementById('closeSpotBtn').onclick = () => overlay.remove();
   renderSpotButtons();
 }
@@ -774,56 +893,46 @@ function openSpotModal() {
 async function openSpotPlayScreen(spot) {
   stopSpotPlaybackOnly();
   currentSpotData = spot;
-
   document.getElementById('spotPlayHeaderTitle').textContent = spot.name;
   document.getElementById('spotPlayVolumeText').textContent = `音量 : ${currentVolume}`;
-  document.getElementById('spotPlayScriptBox').textContent = '';
+    document.getElementById('spotPlayScriptBox').textContent = '';
 
-  const activeLangs = getActiveLanguages();
-  const langLabelMap = { ja: '日：', en: '英：', zh: '中：', ko: '韓：' };
-
-  document.querySelectorAll('#spotPlayLangBadges .play-lang-badge').forEach(badge => {
-    const l = badge.dataset.lang;
-    badge.classList.remove('moving-active', 'settled-active');
-    if (activeLangs.includes(l)) {
-      badge.style.display = 'flex';
-      badge.classList.add('moving-active');
-    } else {
-      badge.style.display = 'none';
-    }
-  });
-
-  spotQueue = [];
-  activeLangs.forEach(lang => {
-    const audio = spot[lang]?.audio || null;
-    const text = spot[lang]?.text || '';
-    if (audio) {
-      spotQueue.push({
-        audio: audio,
-        displayText: text ? `${langLabelMap[lang]}${text}` : ''
-      });
-    }
-  });
-
-  let sumSec = 0;
-  for (const item of spotQueue) {
-    sumSec += await getAudioDuration(item.audio);
-  }
-  spotTotalSec = Math.round(sumSec);
-  spotElapsedSec = 0;
-  spotQueueIndex = 0;
-  document.getElementById('spotTimeCounter').textContent = `00:00 / ${formatSec(spotTotalSec)}`;
-
-  const overlay = document.getElementById('spotPlayOverlay');
-  overlay.classList.add('open');
-
-  setTimeout(() => {
-    document.querySelectorAll('#spotPlayLangBadges .play-lang-badge.moving-active').forEach(badge => {
-      badge.classList.remove('moving-active');
-      badge.classList.add('settled-active');
+    const activeLangs = getActiveLanguages();
+    const langLabelMap = { ja: '日：', en: '英：', zh: '中：', ko: '韓：' };
+    document.querySelectorAll('#spotPlayLangBadges .play-lang-badge').forEach(badge => {
+      const l = badge.dataset.lang;
+      badge.classList.remove('moving-active', 'settled-active');
+      if (activeLangs.includes(l)) {
+        badge.style.display = 'flex';
+        badge.classList.add('moving-active');
+      } else {
+        badge.style.display = 'none';
+      }
     });
-  }, 850);
-}
+
+    spotQueue = [];
+    activeLangs.forEach(lang => {
+      const resolved = resolveSpotLangData(spot, lang, ['C', 'S', 'B']);
+      if (resolved && resolved.audio) {
+        spotQueue.push({ audio: resolved.audio, displayText: resolved.text ? `${langLabelMap[lang]}${resolved.text}` : '' });
+      }
+    });
+
+    let sumSec = 0;
+    for (const item of spotQueue) sumSec += await getAudioDuration(item.audio);
+    spotTotalSec = Math.round(sumSec);
+    spotElapsedSec = 0;
+    spotQueueIndex = 0;
+    document.getElementById('spotTimeCounter').textContent = `00:00 / ${formatSec(spotTotalSec)}`;
+
+    document.getElementById('spotPlayOverlay')?.classList.add('open');
+    setTimeout(() => {
+      document.querySelectorAll('#spotPlayLangBadges .play-lang-badge.moving-active').forEach(badge => {
+        badge.classList.remove('moving-active');
+        badge.classList.add('settled-active');
+      });
+    }, 850);
+  }
 
 function updateSpotButtonsUI() {
   const onceIcon = document.getElementById('spotOnceIcon');
@@ -832,198 +941,110 @@ function updateSpotButtonsUI() {
   const loopLabel = document.getElementById('spotLoopLabel');
 
   if (spotIsPlaying && !spotIsPaused && !spotIsLooping) {
-    onceIcon.textContent = '⏸';
-    onceIcon.style.transform = 'scaleY(1.4)';
+    onceIcon.innerHTML = PAUSE_BARS_HTML;
+    onceIcon.style.transform = 'none';
     onceLabel.textContent = '一時停止';
   } else {
     onceIcon.textContent = '▶';
-    onceIcon.style.transform = 'scaleY(1)';
+    onceIcon.style.transform = 'none';
     onceLabel.textContent = '再生';
   }
 
   if (spotIsPlaying && !spotIsPaused && spotIsLooping) {
-    loopIcon.textContent = '⏸';
-    loopIcon.style.transform = 'scaleY(1.4)';
+    loopIcon.innerHTML = PAUSE_BARS_HTML;
+    loopIcon.style.transform = 'none';
     loopLabel.textContent = '一時停止';
   } else {
     loopIcon.textContent = '↻';
-    loopIcon.style.transform = 'scaleY(1)';
+    loopIcon.style.transform = 'none';
     loopLabel.textContent = '再生';
   }
 }
-
-function toggleSpotPlayback(isLoopMode) {
-  if (spotQueue.length === 0) return;
-
-  if (spotIsPlaying && !spotIsPaused && spotIsLooping === isLoopMode) {
-    spotIsPaused = true;
-    if (spotActiveAudio) spotActiveAudio.pause();
-    clearInterval(spotElapsedTimer);
-    updateSpotButtonsUI();
-    return;
-  }
-
-  if (spotIsPaused && spotIsLooping === isLoopMode) {
+  function toggleSpotPlayback(isLoopMode) {
+    if (spotQueue.length === 0) return;
+    if (spotIsPlaying && !spotIsPaused && spotIsLooping === isLoopMode) {
+      spotIsPaused = true;
+      if (spotActiveAudio) spotActiveAudio.pause();
+      clearInterval(spotElapsedTimer);
+      updateSpotButtonsUI();
+      return;
+    }
+    if (spotIsPaused && spotIsLooping === isLoopMode) {
+      spotIsPaused = false;
+      updateSpotButtonsUI();
+      startSpotElapsedTimer();
+      if (spotActiveAudio) spotActiveAudio.play().catch(() => {});
+      else playSpotQueueStep();
+      return;
+    }
+    stopSpotPlaybackOnly();
+    spotIsPlaying = true;
     spotIsPaused = false;
+    spotIsLooping = isLoopMode;
+    spotQueueIndex = 0;
+    spotElapsedSec = 0;
     updateSpotButtonsUI();
     startSpotElapsedTimer();
-    if (spotActiveAudio) spotActiveAudio.play().catch(() => {});
-    else playSpotQueueStep();
-    return;
+    playSpotQueueStep();
   }
 
-  stopSpotPlaybackOnly();
-  spotIsPlaying = true;
-  spotIsPaused = false;
-  spotIsLooping = isLoopMode;
-  spotQueueIndex = 0;
-  spotElapsedSec = 0;
-  updateSpotButtonsUI();
-  startSpotElapsedTimer();
-  playSpotQueueStep();
-}
-
-function playSpotQueueStep() {
-  if (!spotIsPlaying || spotIsPaused) return;
-
-  if (spotQueueIndex >= spotQueue.length) {
-    if (spotIsLooping) {
-      spotQueueIndex = 0;
-      spotElapsedSec = 0;
-      playSpotQueueStep();
-      return;
-    } else {
-      document.getElementById('spotTimeCounter').textContent = `${formatSec(spotTotalSec)} / ${formatSec(spotTotalSec)}`;
-      setTimeout(() => {
-        closeSpotPlayOverlay();
-      }, 300);
-      return;
-    }
-  }
-
-  const item = spotQueue[spotQueueIndex];
-  const box = document.getElementById('spotPlayScriptBox');
-  if (box) box.textContent = item.displayText || '';
-
-  const audio = new Audio(item.audio);
-  audio.volume = currentVolume / 10;
-  spotActiveAudio = audio;
-
-  audio.onended = () => {
-    spotActiveAudio = null;
-    spotQueueIndex++;
-    playSpotQueueStep();
-  };
-
-  audio.onerror = () => {
-    spotActiveAudio = null;
-    spotQueueIndex++;
-    playSpotQueueStep();
-  };
-
-  audio.play().catch(() => {});
-}
-
-function startSpotElapsedTimer() {
-  clearInterval(spotElapsedTimer);
-  spotElapsedTimer = setInterval(() => {
+  function playSpotQueueStep() {
     if (!spotIsPlaying || spotIsPaused) return;
-    spotElapsedSec++;
-    if (spotElapsedSec > spotTotalSec) spotElapsedSec = spotTotalSec;
-    document.getElementById('spotTimeCounter').textContent = `${formatSec(spotElapsedSec)} / ${formatSec(spotTotalSec)}`;
-  }, 1000);
-}
-
-function stopSpotPlaybackOnly() {
-  spotIsPlaying = false;
-  spotIsPaused = false;
-  clearInterval(spotElapsedTimer);
-  if (spotActiveAudio) {
-    spotActiveAudio.pause();
-    spotActiveAudio = null;
-  }
-  updateSpotButtonsUI();
-}
-
-function closeSpotPlayOverlay() {
-  stopSpotPlaybackOnly();
-  document.getElementById('spotPlayOverlay')?.classList.remove('open');
-}
-
-function openVolumeModal() {
-  const existing = document.getElementById('volModalOverlay');
-  if (existing) existing.remove();
-
-  const overlay = document.createElement('div');
-  overlay.id = 'volModalOverlay';
-  overlay.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.75); display:flex; justify-content:center; align-items:center; z-index:999;';
-
-  overlay.innerHTML = `
-    <div style="width:360px; background:#26272b; border:2px solid #9ca3af; border-radius:8px; padding:20px; color:#fff; text-align:center;">
-      <div style="font-size:16px; font-weight:bold; margin-bottom:16px;">放送音量設定</div>
-      <div style="display:flex; justify-content:center; align-items:center; gap:20px; margin-bottom:20px;">
-        <button id="volDown" style="width:54px; height:44px; font-size:22px; font-weight:bold; background:#4b5563; color:#fff; border:none; border-radius:6px; cursor:pointer;">－</button>
-        <span id="volValText" style="font-size:24px; font-weight:bold; width:50px;">${currentVolume}</span>
-        <button id="volUp" style="width:54px; height:44px; font-size:22px; font-weight:bold; background:#4b5563; color:#fff; border:none; border-radius:6px; cursor:pointer;">＋</button>
-      </div>
-      <button id="volClose" style="width:100%; height:40px; background:#2563eb; color:#fff; border:none; border-radius:6px; font-size:14px; font-weight:bold; cursor:pointer;">決定</button>
-    </div>
-  `;
-
-  document.body.appendChild(overlay);
-
-  const updateVol = () => {
-    document.getElementById('volValText').textContent = currentVolume;
-    const disp = document.querySelector('.volume-display');
-    if (disp) disp.textContent = `音量 : ${currentVolume}`;
-    const playDisp = document.getElementById('playVolumeText');
-    if (playDisp) playDisp.textContent = `音量 : ${currentVolume}`;
-  };
-
-  document.getElementById('volDown').onclick = () => { if (currentVolume > 0) { currentVolume--; updateVol(); } };
-  document.getElementById('volUp').onclick = () => { if (currentVolume < 10) { currentVolume++; updateVol(); } };
-  document.getElementById('volClose').onclick = () => overlay.remove();
-}
-
-initPlayerScreen();
-(function setupWebTabletView() {
-  document.documentElement.style.cssText = 'margin:0; padding:0; width:100%; height:100%; background:#000; overflow:hidden;';
-  document.body.style.cssText = 'margin:0; padding:0; width:100%; height:100%; background:#000; display:flex; align-items:center; justify-content:center; overflow:hidden;';
-
-  const screenEl = document.querySelector('.screen') || document.body.firstElementChild;
-  if (!screenEl) return;
-
-  function applyTabletScale() {
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const logicalW = 600;
-    const logicalH = vh > vw ? Math.round(600 * (vh / vw)) : 800;
-    const scale = Math.min(vw / logicalW, vh / logicalH);
-
-    screenEl.style.setProperty('width', logicalW + 'px', 'important');
-    screenEl.style.setProperty('max-width', 'none', 'important');
-    screenEl.style.setProperty('height', logicalH + 'px', 'important');
-    screenEl.style.setProperty('max-height', 'none', 'important');
-    screenEl.style.setProperty('margin', '0', 'important');
-    screenEl.style.setProperty('flex-shrink', '0', 'important');
-    screenEl.style.setProperty('transform-origin', 'center center', 'important');
-    screenEl.style.setProperty('transform', `scale(${scale})`, 'important');
-  }
-
-  applyTabletScale();
-  window.addEventListener('resize', applyTabletScale);
-
-  const tryFullscreen = () => {
-    const el = document.documentElement;
-    if (!document.fullscreenElement && el.requestFullscreen) {
-      el.requestFullscreen().then(() => {
-        if (screen.orientation && screen.orientation.lock) {
-          screen.orientation.lock('portrait').catch(() => {});
-        }
-        setTimeout(applyTabletScale, 150);
-      }).catch(() => {});
+    if (spotQueueIndex >= spotQueue.length) {
+      if (spotIsLooping) {
+        spotQueueIndex = 0;
+        spotElapsedSec = 0;
+        playSpotQueueStep();
+        return;
+      }
+      document.getElementById('spotTimeCounter').textContent = `${formatSec(spotTotalSec)} / ${formatSec(spotTotalSec)}`;
+      setTimeout(() => closeSpotPlayOverlay(), 300);
+      return;
     }
-    document.removeEventListener('pointerdown', tryFullscreen);
-  };
-  document.addEventListener('pointerdown', tryFullscreen, { once: true });
-})();
+    const item = spotQueue[spotQueueIndex];
+    const box = document.getElementById('spotPlayScriptBox');
+    if (box) box.textContent = item.displayText || '';
+    const audio = new Audio(item.audio);
+    audio.volume = currentVolume / 10;
+    spotActiveAudio = audio;
+    audio.onended = () => {
+      spotActiveAudio = null;
+      spotQueueIndex++;
+      playSpotQueueStep();
+    };
+    audio.onerror = () => {
+      spotActiveAudio = null;
+      spotQueueIndex++;
+      playSpotQueueStep();
+    };
+    audio.play().catch(() => {});
+  }
+
+  function startSpotElapsedTimer() {
+    clearInterval(spotElapsedTimer);
+    spotElapsedTimer = setInterval(() => {
+      if (!spotIsPlaying || spotIsPaused) return;
+      spotElapsedSec++;
+      if (spotElapsedSec > spotTotalSec) spotElapsedSec = spotTotalSec;
+      document.getElementById('spotTimeCounter').textContent = `${formatSec(spotElapsedSec)} / ${formatSec(spotTotalSec)}`;
+    }, 1000);
+  }
+
+  function stopSpotPlaybackOnly() {
+    spotIsPlaying = false;
+    spotIsPaused = false;
+    clearInterval(spotElapsedTimer);
+    if (spotActiveAudio) {
+      spotActiveAudio.pause();
+      spotActiveAudio = null;
+    }
+    updateSpotButtonsUI();
+  }
+
+  function closeSpotPlayOverlay() {
+    stopSpotPlaybackOnly();
+    document.getElementById('spotPlayOverlay')?.classList.remove('open');
+  }
+
+  initPlayerScreen();
+
