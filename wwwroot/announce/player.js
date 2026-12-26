@@ -711,25 +711,31 @@ function getActiveSpotLanguages() {
 function renderAddedSpotSlots() {
   const box = document.querySelector('.spot-slot-box');
   if (!box) return;
-  box.style.maxHeight = '68px';
+  box.style.maxHeight = '72px';
   box.style.overflowY = 'auto';
   box.style.webkitOverflowScrolling = 'touch';
   box.innerHTML = '';
 
-  const rowCount = Math.max(2, addedSpotsList.length);
-  for (let idx = 0; idx < rowCount; idx++) {
-    const spot = addedSpotsList[idx];
+  addedSpotsList.forEach((spot, idx) => {
     const row = document.createElement('div');
     row.className = 'spot-slot-row';
-    if (spot) {
-      row.style.cssText = 'height:34px; min-height:34px; background:#fff; border-bottom:1px solid #ebebeb; display:flex; align-items:center; justify-content:space-between; padding:0 10px; font-size:13px; font-weight:bold; color:#333; box-sizing:border-box;';
-      row.innerHTML = `<span>${spot.name}</span><button type="button" onclick="removeAddedSpot(${idx})" style="background:#fee2e2; color:#dc2626; border:1px solid #fca5a5; border-radius:3px; padding:1px 6px; font-size:11px; cursor:pointer;">削除</button>`;
-    } else {
-      row.style.cssText = 'height:34px; min-height:34px; background:#fff; border-bottom:1px solid #ebebeb; box-sizing:border-box;';
-    }
+    row.style.cssText = 'height:34px; min-height:34px; background:#fff; border-bottom:1px solid #ebebeb; display:flex; align-items:center; justify-content:space-between; padding:0 10px; font-size:13px; font-weight:bold; color:#333; box-sizing:border-box;';
+    row.innerHTML = `<span>${spot.name}</span><button type="button" onclick="removeAddedSpot(${idx})" style="background:#fee2e2; color:#dc2626; border:1px solid #fca5a5; border-radius:3px; padding:1px 6px; font-size:11px; cursor:pointer;">削除</button>`;
     box.appendChild(row);
+  });
+
+  // 常に追加できる行を末尾に表示（2行未満のときは空欄も維持）
+  const extraRows = Math.max(1, 2 - addedSpotsList.length);
+  for (let i = 0; i < extraRows; i++) {
+    const addRow = document.createElement('div');
+    addRow.className = 'spot-slot-row';
+    addRow.style.cssText = 'height:34px; min-height:34px; background:#fff; border-bottom:1px solid #ebebeb; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:bold; color:#ec4899; cursor:pointer; box-sizing:border-box;';
+    addRow.textContent = i === 0 ? '＋ スポット放送を追加' : '';
+    addRow.onclick = () => openAddSpotModal();
+    box.appendChild(addRow);
   }
 }
+
 
 
 function removeAddedSpot(index) {
@@ -849,7 +855,7 @@ function openSpotModal() {
   overlay.id = 'spotModalOverlay';
   overlay.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.75); display:flex; justify-content:center; align-items:center; z-index:999;';
   const box = document.createElement('div');
-  box.style.cssText = 'width:540px; max-height:680px; background:#26272b; border:2px solid #ff269e; border-radius:8px; display:flex; flex-direction:column; overflow:hidden; color:#fff;';
+  box.style.cssText = 'width:520px; height:620px; max-height:85vh; background:#18181b; border:2px solid #ec4899; border-radius:12px; padding:18px; display:flex; flex-direction:column; box-sizing:border-box;';
   const header = document.createElement('div');
   header.style.cssText = 'padding:12px 16px; background:#1c1d21; display:flex; justify-content:space-between; align-items:center; font-weight:bold;';
   header.innerHTML = '<span>スポット放送選択</span><button id="closeSpotBtn" style="background:#4b5563; color:#fff; border:none; padding:6px 14px; border-radius:4px; cursor:pointer;">閉じる</button>';
@@ -858,7 +864,7 @@ function openSpotModal() {
   const categories = ['列車案内', '接続案内等', '到着・発車', '啓発放送等'];
   let activeCat = categories[0];
   const listArea = document.createElement('div');
-listArea.style.cssText = 'flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding-right:4px; margin-top:10px;';  const isPlayOverlayOpen = document.getElementById('playOverlay')?.classList.contains('open');
+  listArea.style.cssText = 'flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; display:flex; flex-direction:column; gap:10px; padding-right:4px; margin-top:12px;';
 
     function renderSpotButtons() {
       listArea.innerHTML = '';
