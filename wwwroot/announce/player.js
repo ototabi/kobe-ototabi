@@ -26,28 +26,37 @@ let spotTotalSec = 0;
 let spotElapsedSec = 0;
 let spotElapsedTimer = null;
 
+function openTrainDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('TrainAnnounceDB', 1);
+    req.onupgradeneeded = (e) => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains('trains')) db.createObjectStore('trains', { keyPath: 'id', autoIncrement: true });
+      if (!db.objectStoreNames.contains('spots')) db.createObjectStore('spots', { keyPath: 'id', autoIncrement: true });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
 async function initPlayerScreen() {
   try {
-    const res = await fetch(`./public_data.json?t=${Date.now()}`);
-    if (!res.ok) throw new Error('public_data.json の読み込みに失敗しました');
-    const data = await res.json();
+    const db = await openTrainDB();
+    const tx = db.transaction(['trains', 'spots'], 'readonly');
+    const trainsReq = tx.objectStore('trains').getAll();
+    const spotsReq = tx.objectStore('spots').getAll();
 
-    const trains = data.trains || [];
-    allSpots = data.spots || [];
-
-    const params = new URLSearchParams(location.search);
-    const idParam = params.get('trainId');
-    if (idParam) {
-      currentTrain = trains.find(t => String(t.id) === String(idParam));
-    }
-    if (!currentTrain && trains.length > 0) {
-      currentTrain = trains[0];
-    }
-    if (currentTrain) {
-      renderTrainScreen(currentTrain);
-    }
+    tx.oncomplete = () => {
+      const trains = trainsReq.result || [];
+      allSpots = spotsReq.result || [];
+      const params = new URLSearchParams(location.search);
+      const idParam = params.get('trainId');
+      if (idParam) currentTrain = trains.find(t => String(t.id) === String(idParam));
+      if (!currentTrain && trains.length > 0) currentTrain = trains[0];
+      if (currentTrain) renderTrainScreen(currentTrain);
+    };
   } catch (err) {
-    console.error('公開データ読み込みエラー:', err);
+    console.error('DB読み込みエラー:', err);
   }
 }
 
@@ -284,33 +293,42 @@ async function buildQueueAndDuration(stationData, doorState, activeLangs) {
 
   const priorityOrder = getPriorityOrderForStation(stationData.rank || 'S');
 
-  let targetExitSpot = null;
-  if (doorState === '右扉開' || doorState === '左扉開') {
-    const exactName = `${doorState}案内`;
-    targetExitSpot = allSpots.find(s =>
-      (s.name === exactName || s.name.includes(doorState)) &&
-      (s.targetTrainIds.includes('ALL') || s.targetTrainIds.includes(String(currentTrain?.id)))
-    );
-  }
 
-  activeLangs.forEach(lang => {
-    (stationData.parts || []).forEach(part => {
-      if (part.type === 'voice') {
-        const audio = part[lang]?.audio || null;
-        const text = part[lang]?.text || '';
-        if (audio) currentQueue.push({ audio, displayText: text ? `${langLabelMap[lang]}${text}` : '' });
-      } else if (part.type === 'transfer' && isTransferOn) {
-        const audio = part[lang]?.audio || null;
-        const text = part[lang]?.text || '';
-        if (audio) currentQueue.push({ audio, displayText: text ? `${langLabelMap[lang]}${text}` : '' });
-      } else if (part.type === 'exit' && targetExitSpot) {
-        const resolved = resolveSpotLangData(targetExitSpot, lang, priorityOrder);
-        if (resolved && resolved.audio) {
-          currentQueue.push({ audio: resolved.audio, displayText: resolved.text ? `${langLabelMap[lang]}${resolved.text}` : '' });
+
+    activeLangs.forEach(lang => {
+      (stationData.parts || []).forEach(part => {
+        if (part.type === 'voice') {
+          const audio = part[lang]?.audio || null;
+          const text = part[lang]?.text || '';
+          if (audio) currentQueue.push({ audio, displayText: text ? `${langLabelMap[lang]}${text}` : '' });
+        } else if (part.type === 'transfer' && isTransferOn) {
+          const audio = part[lang]?.audio || null;
+          const text = part[lang]?.text || '';
+          if (audio) currentQueue.push({ audio, displayText: text ? `${langLabelMap[lang]}${text}` : '' });
+        } else if (part.type === 'exit' && doorState !== '無し') {
+            const doorData = doorState === '左扉開' ? currentTrain?.exitAudio?.left : currentTrain?.exitAudio?.right;
+
+          const audio = doorData?.[lang]?.audio || null;
+          const text = doorData?.[lang]?.text || '';
+          if (audio) {
+            currentQueue.push({ audio, displayText: text ? `${langLabelMap[lang]}${text}` : '' });
+          } else {
+
+            const exactName = `${doorState}案内`;
+            const fallbackSpot = allSpots.find(s =>
+              (s.name === exactName || s.name.includes(doorState)) &&
+              (s.targetTrainIds.includes('ALL') || s.targetTrainIds.includes(String(currentTrain?.id)))
+            );
+            if (fallbackSpot) {
+              const resolved = resolveSpotLangData(fallbackSpot, lang, priorityOrder);
+              if (resolved && resolved.audio) {
+                currentQueue.push({ audio: resolved.audio, displayText: resolved.text ? `${langLabelMap[lang]}${resolved.text}` : '' });
+              }
+            }
+          }
         }
-      }
+      });
     });
-  });
 
     const spotLangs = getActiveSpotLanguages();
     if (addedSpotsList.length > 0 && spotLangs.length > 0) {
@@ -1048,3 +1066,51 @@ function updateSpotButtonsUI() {
 
   initPlayerScreen();
 
+// Xcode版と同じ zoom 計算で縦型タブレット比率（3:4）に自動フィット
+(function setupWebTabletView() {
+  document.documentElement.style.cssText = 'margin:0; padding:0; width:100%; height:100%; background:#000; overflow:hidden;';
+  document.body.style.cssText = 'margin:0; padding:0; width:100%; height:100%; background:#000; display:flex; align-items:center; justify-content:center; overflow:hidden;';
+
+  const screenEl = document.querySelector('.screen') || document.body.firstElementChild;
+  if (!screenEl) return;
+
+  function applyXcodeZoom() {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    let z, logicalH;
+
+    if (vh > vw) {
+      z = vw / 600;
+      logicalH = Math.round(vh / z);
+    } else {
+      z = vh / 800;
+      logicalH = 800;
+    }
+
+    screenEl.style.setProperty('width', '600px', 'important');
+    screenEl.style.setProperty('max-width', 'none', 'important');
+    screenEl.style.setProperty('height', logicalH + 'px', 'important');
+    screenEl.style.setProperty('max-height', 'none', 'important');
+    screenEl.style.setProperty('margin', '0', 'important');
+    screenEl.style.setProperty('border-radius', '0', 'important');
+    screenEl.style.setProperty('box-shadow', 'none', 'important');
+    screenEl.style.setProperty('zoom', String(z), 'important');
+  }
+
+  applyXcodeZoom();
+  window.addEventListener('resize', applyXcodeZoom);
+
+  const tryFullscreen = () => {
+    const el = document.documentElement;
+    if (!document.fullscreenElement && el.requestFullscreen) {
+      el.requestFullscreen().then(() => {
+        if (screen.orientation && screen.orientation.lock) {
+          screen.orientation.lock('portrait').catch(() => {});
+        }
+        setTimeout(applyXcodeZoom, 150);
+      }).catch(() => {});
+    }
+    document.removeEventListener('pointerdown', tryFullscreen);
+  };
+  document.addEventListener('pointerdown', tryFullscreen, { once: true });
+})();
