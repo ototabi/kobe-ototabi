@@ -25,38 +25,28 @@ let spotActiveAudio = null;
 let spotTotalSec = 0;
 let spotElapsedSec = 0;
 let spotElapsedTimer = null;
-
-function openTrainDB() {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open('TrainAnnounceDB', 1);
-    req.onupgradeneeded = (e) => {
-      const db = e.target.result;
-      if (!db.objectStoreNames.contains('trains')) db.createObjectStore('trains', { keyPath: 'id', autoIncrement: true });
-      if (!db.objectStoreNames.contains('spots')) db.createObjectStore('spots', { keyPath: 'id', autoIncrement: true });
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
 async function initPlayerScreen() {
   try {
-    const db = await openTrainDB();
-    const tx = db.transaction(['trains', 'spots'], 'readonly');
-    const trainsReq = tx.objectStore('trains').getAll();
-    const spotsReq = tx.objectStore('spots').getAll();
+    const res = await fetch(`./public_data.json?t=${Date.now()}`);
+    if (!res.ok) throw new Error('public_data.json の読み込みに失敗しました');
+    const data = await res.json();
 
-    tx.oncomplete = () => {
-      const trains = trainsReq.result || [];
-      allSpots = spotsReq.result || [];
-      const params = new URLSearchParams(location.search);
-      const idParam = params.get('trainId');
-      if (idParam) currentTrain = trains.find(t => String(t.id) === String(idParam));
-      if (!currentTrain && trains.length > 0) currentTrain = trains[0];
-      if (currentTrain) renderTrainScreen(currentTrain);
-    };
+    const trains = data.trains || [];
+    allSpots = data.spots || [];
+
+    const params = new URLSearchParams(location.search);
+    const idParam = params.get('trainId');
+    if (idParam) {
+      currentTrain = trains.find(t => String(t.id) === String(idParam));
+    }
+    if (!currentTrain && trains.length > 0) {
+      currentTrain = trains[0];
+    }
+    if (currentTrain) {
+      renderTrainScreen(currentTrain);
+    }
   } catch (err) {
-    console.error('DB読み込みエラー:', err);
+    console.error('データ読み込みエラー:', err);
   }
 }
 
@@ -319,18 +309,18 @@ async function buildQueueAndDuration(stationData, doorState, activeLangs) {
               (s.name === exactName || s.name.includes(doorState)) &&
               (s.targetTrainIds.includes('ALL') || s.targetTrainIds.includes(String(currentTrain?.id)))
             );
-            if (fallbackSpot) {
-              const resolved = resolveSpotLangData(fallbackSpot, lang, priorityOrder);
-              if (resolved && resolved.audio) {
-                currentQueue.push({ audio: resolved.audio, displayText: resolved.text ? `${langLabelMap[lang]}${resolved.text}` : '' });
+              if (fallbackSpot) {
+                const resolved = resolveSpotLangData(fallbackSpot, lang, priorityOrder);
+                if (resolved && resolved.audio) {
+                  currentQueue.push({ audio: resolved.audio, displayText: resolved.text ? `${langLabelMap[lang]}${resolved.text}` : '' });
+                }
               }
             }
           }
-        }
+        });
       });
-    });
 
-    const spotLangs = getActiveSpotLanguages();
+      const spotLangs = getActiveSpotLanguages();
     if (addedSpotsList.length > 0 && spotLangs.length > 0) {
       addedSpotsList.forEach(spot => {
         spotLangs.forEach(lang => {
@@ -709,28 +699,18 @@ function getActiveSpotLanguages() {
 }
 
 function renderAddedSpotSlots() {
-  const box = document.querySelector('.spot-slot-box');
-  if (!box) return;
-  box.style.maxHeight = '68px';
-  box.style.overflowY = 'auto';
-  box.style.webkitOverflowScrolling = 'touch';
-  box.innerHTML = '';
-
-  const rowCount = Math.max(2, addedSpotsList.length);
-  for (let idx = 0; idx < rowCount; idx++) {
+  const rows = document.querySelectorAll('.spot-slot-box .spot-slot-row');
+  rows.forEach((row, idx) => {
     const spot = addedSpotsList[idx];
-    const row = document.createElement('div');
-    row.className = 'spot-slot-row';
     if (spot) {
-      row.style.cssText = 'height:34px; min-height:34px; background:#fff; border-bottom:1px solid #ebebeb; display:flex; align-items:center; justify-content:space-between; padding:0 10px; font-size:13px; font-weight:bold; color:#333; box-sizing:border-box;';
+      row.style.cssText = 'height:34px; background:#fff; border-bottom:1px solid #ebebeb; display:flex; align-items:center; justify-content:space-between; padding:0 10px; font-size:13px; font-weight:bold; color:#333;';
       row.innerHTML = `<span>${spot.name}</span><button type="button" onclick="removeAddedSpot(${idx})" style="background:#fee2e2; color:#dc2626; border:1px solid #fca5a5; border-radius:3px; padding:1px 6px; font-size:11px; cursor:pointer;">削除</button>`;
     } else {
-      row.style.cssText = 'height:34px; min-height:34px; background:#fff; border-bottom:1px solid #ebebeb; box-sizing:border-box;';
+      row.style.cssText = 'height:34px; background:#fff; border-bottom:1px solid #ebebeb;';
+      row.innerHTML = '';
     }
-    box.appendChild(row);
-  }
+  });
 }
-
 
 function removeAddedSpot(index) {
   addedSpotsList.splice(index, 1);
@@ -810,7 +790,8 @@ function openVolumeModal() {
   overlay.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.75); display:flex; justify-content:center; align-items:center; z-index:999;';
 
   const box = document.createElement('div');
-box.style.cssText = 'width:520px; height:440px; max-height:440px; background:#18181b; border:2px solid #ec4899; border-radius:12px; padding:18px; display:flex; flex-direction:column; box-sizing:border-box;';  box.innerHTML = `
+  box.style.cssText = 'width:380px; background:#26272b; border:2px solid #9ca3af; border-radius:8px; padding:22px; color:#fff; text-align:center;';
+  box.innerHTML = `
     <div style="font-size:18px; font-weight:bold; margin-bottom:20px;">放送音量設定（0 〜 10）</div>
     <div style="display:flex; align-items:center; justify-content:center; gap:24px; margin-bottom:22px;">
       <button type="button" id="btnVolMinus" style="width:64px; height:64px; border-radius:8px; border:none; background:#3f3f46; color:#fff; font-size:32px; font-weight:bold; cursor:pointer;">−</button>
@@ -858,7 +839,8 @@ function openSpotModal() {
   const categories = ['列車案内', '接続案内等', '到着・発車', '啓発放送等'];
   let activeCat = categories[0];
   const listArea = document.createElement('div');
-listArea.style.cssText = 'flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding-right:4px; margin-top:10px;';  const isPlayOverlayOpen = document.getElementById('playOverlay')?.classList.contains('open');
+  listArea.style.cssText = 'padding:12px; display:flex; flex-direction:column; gap:8px; overflow-y:auto; min-height:240px;';
+  const isPlayOverlayOpen = document.getElementById('playOverlay')?.classList.contains('open');
 
     function renderSpotButtons() {
       listArea.innerHTML = '';
@@ -877,6 +859,7 @@ listArea.style.cssText = 'flex:1; overflow-y:auto; -webkit-overflow-scrolling:to
       btn.style.cssText = 'height:46px; background:#be185d; border:1px solid #f9a8d4; border-radius:5px; color:#fff; font-size:15px; font-weight:bold; cursor:pointer; text-align:left; padding:0 14px;';
       btn.onclick = async () => {
         if (isPlayOverlayOpen) {
+          if (addedSpotsList.length >= 2) { alert('追加できるスポット放送は2件までです。'); return; }
           const isFirst = addedSpotsList.length === 0;
           addedSpotsList.push(spot);
           renderAddedSpotSlots();
