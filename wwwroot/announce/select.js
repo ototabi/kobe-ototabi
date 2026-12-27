@@ -60,8 +60,8 @@ async function loadPublicTrainCards() {
 
 loadPublicTrainCards();
 (function setupWebTabletView() {
-  document.documentElement.style.cssText = 'margin:0; padding:0; width:100%; height:100%; background:#000; overflow:hidden;';
-  document.body.style.cssText = 'margin:0; padding:0; width:100%; height:100%; background:#000; display:flex; align-items:center; justify-content:center; overflow:hidden;';
+  document.documentElement.style.cssText = 'margin:0; padding:0; width:100%; height:100%; background:#000; overflow:hidden; -webkit-text-size-adjust:none; text-size-adjust:none;';
+  document.body.style.cssText = 'margin:0; padding:0; width:100%; height:100%; background:#000; display:flex; align-items:center; justify-content:center; overflow:hidden; -webkit-text-size-adjust:none; text-size-adjust:none;';
 
   const screenEl = document.querySelector('.screen') || document.body.firstElementChild;
   if (!screenEl) return;
