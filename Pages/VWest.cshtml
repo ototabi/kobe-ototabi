@@ -1,7 +1,7 @@
 @page
 @model VWestModel
 @{
-    ViewData["Title"] = "広島電鉄 - 車内放送";
+    ViewData["Title"] = "JR西日本 - 車内放送";
 }
 
 <style>
@@ -81,7 +81,28 @@
             </div>
         </div>
     </div>
-
+    <div id="busBa" class="bus-card">
+        <h3 class="font-weight-bold mb-4" style="color: #3352fe;">草津線　普通 柘植→京都（全区間）</h3>
+        
+        <div class="row align-items-start">
+            <div class="col-lg-6 mb-4 mb-lg-0">
+                <div class="video-space bg-dark p-2">
+                    <div class="ratio ratio-16x9">
+                        <iframe src="https://youtube.com/embed/j4S4ClPMi8Q" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-lg-6 ps-lg-4 pt-3">
+                <p style="color: #333333; line-height: 1.8; font-size: 1.05rem; margin-bottom: 20px;">
+                    草津線の柘植発、草津から琵琶湖線に入る、京都行きの直通列車です。2025年3月のダイヤ改正により、223系・225系の網干車に車載自動放送装置が取り付けられました。対して、京都車はタブレット放送が導入されました。英語放送は新しい方です。
+                </p>
+                <div style="color: #555555; font-size: 0.95rem; line-height: 1.6; border-top: 1px dashed #ccc; padding-top: 15px;">
+                    <strong>収録機器：</strong> AudioTechnica AT2040USB<br />
+                </div>
+            </div>
+        </div>
+    </div>
 </div> 
 
 <script>
